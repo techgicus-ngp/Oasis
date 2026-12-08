@@ -623,9 +623,9 @@ export function NavRail({
   return (
     <nav className={`hp-rail${open ? '' : ' is-collapsed'}`} aria-label="Main">
       <div className="hp-rail-head">
-        <div className="hp-rail-brand">
+        {/* <div className="hp-rail-brand">
           <img src={logo} alt="Saraswati Infra" />
-        </div>
+        </div> */}
         <button
           type="button"
           className="hp-rail-collapse"
