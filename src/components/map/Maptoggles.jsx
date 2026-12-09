@@ -240,9 +240,9 @@ export default function MapToggles({
       >
         {/* <Toggle label="Numbers" on={showNumbers} onChange={setShowNumbers} /> */}
 
-        {setShowCategory && (
+        {/* {setShowCategory && (
           <Toggle label="Category" on={showCategory} onChange={setShowCategory} />
-        )}
+        )} */}
 
         {setShowStatus && (
           <Toggle label="Status" on={showStatus} onChange={setShowStatus} />

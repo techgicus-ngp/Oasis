@@ -459,7 +459,7 @@ export default function PlanMap({
   const canStatus = true;
 
   const [ownNumbers, setOwnNumbers] = useState(showNumbers !== false);
-  const [ownStatus, setOwnStatus] = useState(true);
+  const [ownStatus, setOwnStatus] = useState(false);
 
   const numbersOn = setShowNumbers ? showNumbers : ownNumbers;
   const statusOn =
