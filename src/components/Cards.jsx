@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import LOGO_SRC from "../assets/banner.webp";
 import Hanuman from "../assets/premier.jpeg";
 import vastu from "../assets/madhav.jpeg";
+import { shareTextNative } from "../lib/fileShare";
 /* ---------------------------------------------------------------
    Default / fallback crest
    Used whenever a project has no matching entry in PROJECT_IMAGES
@@ -197,6 +198,9 @@ async function copyText(text) {
 async function shareMapLink(map) {
   const url = buildShareUrl(map.id);
   const title = map.name || "Layout map";
+
+  // the Android app: its own share sheet (a WebView has none)
+  if (shareTextNative(`${title} – layout map\n${url}`, { title })) return "shared";
 
   if (navigator.share) {
     try {

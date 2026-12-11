@@ -1,21 +1,48 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { AuthProvider } from './context/Authcontext';
 import { ToastProvider } from './components/Toast';
 
-import LoginPage from './pages/LoginPage';
-import RegisterEmployeePage from './pages/Registeremployeepage';
-import EmployeeHome from './pages/Employeehome';
-import PlanPage from './pages/PlanPage';
-import QuotationsListPage from './pages/Quotationspage';
-import QuotationPage from './pages/Quotationpage';
-import QuotationFormPage from './pages/Quotationformpage';
-import SiteVisitsPage from './pages/Sitevisitspage';
-import SiteVisitPage from './pages/Sitevisitpage';
-import SiteVisitFormPage from './pages/Sitevisitformpage';
 import RequireAuth from './auth/RequireAuth';
+
+/* Each page is loaded only when it is opened, so the login screen and the
+   home page don't wait for the map, the PDF tools and the forms. On a
+   phone this cuts the first load several times over. */
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterEmployeePage = lazy(() => import('./pages/Registeremployeepage'));
+const EmployeeHome = lazy(() => import('./pages/Employeehome'));
+const PlanPage = lazy(() => import('./pages/PlanPage'));
+const QuotationsListPage = lazy(() => import('./pages/Quotationspage'));
+const QuotationPage = lazy(() => import('./pages/Quotationpage'));
+const QuotationFormPage = lazy(() => import('./pages/Quotationformpage'));
+const SiteVisitsPage = lazy(() => import('./pages/Sitevisitspage'));
+const SiteVisitPage = lazy(() => import('./pages/Sitevisitpage'));
+const SiteVisitFormPage = lazy(() => import('./pages/Sitevisitformpage'));
+
+/* Shown for the split second a page is loading. */
+function PageLoading() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#2d2d2d' }}
+    >
+      <span
+        style={{
+          width: 34,
+          height: 34,
+          border: '3px solid rgba(255,255,255,0.18)',
+          borderTopColor: '#C9A876',
+          borderRadius: '50%',
+          animation: 'appSpin .7s linear infinite',
+        }}
+      />
+      <style>{'@keyframes appSpin{to{transform:rotate(360deg)}}'}</style>
+    </div>
+  );
+}
 
 /**
  * A quotation gets its own URL rather than living in component state.
@@ -36,6 +63,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
+          <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterEmployeePage />} />
@@ -56,6 +84,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
+          </Suspense>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

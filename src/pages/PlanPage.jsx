@@ -1,11 +1,12 @@
 import React, {
-  useCallback, useEffect, useMemo, useRef, useState,
+  Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useMatch, useNavigate, useParams } from 'react-router-dom';
 
 import Toolbar from '../components/panels/Toolbar';
 import DetailPanel from '../components/panels/DetailPanel';
-import QuotationModal from '../components/modals/QuotationModal';
+/* Loaded the first time a quotation is opened, not with the map. */
+const QuotationModal = lazy(() => import('../components/modals/QuotationModal'));
 import PlanMap, { DOWN_MS } from '../components/map/PlanMap';
 
 import { useMapLayout } from '../hooks/useMapLayout';
@@ -324,11 +325,13 @@ export default function PlanPage({ share = false }) {
       </div>
 
       {quoteMatch && selPlot && (
-        <QuotationModal
-          plot={selPlot}
-          onClose={() => navigate(plotPath(selected))}
-          onSave={onSaveQuote}
-        />
+        <Suspense fallback={null}>
+          <QuotationModal
+            plot={selPlot}
+            onClose={() => navigate(plotPath(selected))}
+            onSave={onSaveQuote}
+          />
+        </Suspense>
       )}
     </div>
   );

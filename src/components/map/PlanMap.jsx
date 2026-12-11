@@ -40,8 +40,10 @@ import {
 
 import "../../styles/home.css";
 import DocumentsButton from "./DocumentsButton";
-import certificatePdf from "../../assets/Oasis 38_Pamplet.pdf";
-import pamphletPdf from "../../assets/LONARA.pdf CERTIFICATE.pdf";
+/* Files in src/assets: names without spaces so links work everywhere,
+   including WhatsApp and the Android app. */
+import certificatePdf from "../../assets/certificate.pdf";
+import pamphletPdf from "../../assets/pamphlet.pdf";
 
 const PROJECT_DOCS = [
   {

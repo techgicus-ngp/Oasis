@@ -16,6 +16,7 @@
 //             plotFacing, ratePerSqFt, createdByName
 
 import logoAsset from '../assets/logo.png';
+import { hasBridge, isAndroidWebView, saveBlob, shareFile, viewBlob } from './fileShare';
 
 const BLUE = '#1E6FC9';
 const DEEP = '#0D47A1';
@@ -331,6 +332,14 @@ async function logoAsDataUrl(src) {
 /* The window opens synchronously (before any await) so the pop-up
    blocker ties it to the click; printing waits on the images. */
 async function openQuotationWindow(q, opts = {}, print) {
+  /* The Android app has no pop-up windows or print sheet: make the PDF
+     and open it in the phone's PDF app, which can print it. */
+  if (isAndroidWebView()) {
+    if (!hasBridge()) return false;
+    const blob = await quotationPdfBlob(q, opts);
+    return viewBlob(blob, quotationFileName(q));
+  }
+
   const w = window.open('', '_blank', 'width=900,height=1200');
   if (!w) return false;
 
@@ -457,22 +466,16 @@ export async function quotationPdfFile(q, opts) {
   return new File([blob], quotationFileName(q), { type: 'application/pdf' });
 }
 
-/** Save a Blob/File to the device's Downloads. */
+/** Save a Blob/File to the device's Downloads (browser or Android app).
+    Returns 'saved' | 'unsupported'. */
 export function saveFile(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name || blob.name || 'quotation.pdf';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return saveBlob(blob, name || blob.name || 'quotation.pdf', 'application/pdf');
 }
 
 /** Generate the PDF and download it. */
 export async function downloadQuotationPdf(q, opts) {
   const file = await quotationPdfFile(q, opts);
-  saveFile(file);
+  await saveFile(file);
   return file;
 }
 
@@ -497,6 +500,7 @@ export function whatsappText(q) {
 
 /** True where the browser can hand a PDF to the share sheet (phones, most tablets). */
 export function canSharePdf() {
+  if (hasBridge()) return true;
   try {
     return typeof navigator !== 'undefined'
       && typeof navigator.canShare === 'function'
@@ -513,12 +517,15 @@ export function canSharePdf() {
  * no longer counts the tap — tapping again shares the ready file at once.
  */
 export async function sharePdf(file, q) {
-  try {
-    await navigator.share({ files: [file], title: file.name, text: whatsappText(q) });
-    return 'shared';
-  } catch (e) {
-    if (e?.name === 'AbortError') return 'cancelled';
-    if (e?.name === 'NotAllowedError') return 'needs-tap';
-    return 'failed';
-  }
+  /* In the Android app this sends the PDF straight into the customer's
+     WhatsApp chat; in a phone browser it opens the share sheet. */
+  const r = await shareFile({
+    blob: file,
+    name: file.name,
+    title: file.name,
+    text: whatsappText(q),
+    target: 'whatsapp',
+    phone: whatsappNumber(q.mobileNumber),
+  });
+  return r === 'unsupported' ? 'failed' : r;
 }

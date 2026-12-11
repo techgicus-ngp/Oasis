@@ -1,4 +1,5 @@
 // lib/share.js
+import { openExternal, shareTextNative } from './fileShare';
 //
 // One place that knows what a shareable map URL looks like. The card
 // button, the public route in main.jsx and the Firestore rules all have
@@ -28,6 +29,9 @@ export async function shareMap(map) {
   const name = map.name || 'Layout map';
   const text = `${name}\n${url}`;
 
+  // the Android app: its own share sheet (a WebView has none)
+  if (shareTextNative(text, { title: name })) return 'shared';
+
   if (navigator.share) {
     try {
       await navigator.share({ title: name, text: name, url });
@@ -40,7 +44,7 @@ export async function shareMap(map) {
     }
   }
 
-  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  openExternal(`https://wa.me/?text=${encodeURIComponent(text)}`);
   return 'whatsapp';
 }
 

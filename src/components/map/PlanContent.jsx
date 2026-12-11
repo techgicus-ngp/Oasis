@@ -9,12 +9,12 @@ import {
   PLOT_TONES, PLOT_INKS,
 } from '../../theme/tokens';
 import { categoryFill, readCategory } from '../../config/plotCategories';
-import open1 from "../../assets/open-space-1.png";
-import open2 from "../../assets/open-space-2.png";
-import open3 from "../../assets/open-space-3.png";
-import open4 from "../../assets/open-space-4.png";
-import amenity from "../../assets/amenity-1.png";
-import surroundRender from "../../assets/oasis-38-layout.png";
+import open1 from "../../assets/open-space-1.webp";
+import open2 from "../../assets/open-space-2.webp";
+import open3 from "../../assets/open-space-3.webp";
+import open4 from "../../assets/open-space-4.webp";
+import amenity from "../../assets/amenity-1.webp";
+import surroundRender from "../../assets/oasis-38-layout.webp";
 /* ════════════════════════════════════════════════════════════════════
    ARTWORK — put the reference crops in  public/layout-art/  with these
    names. A missing file simply doesn't draw; nothing breaks.
@@ -22,7 +22,7 @@ import surroundRender from "../../assets/oasis-38-layout.png";
    ════════════════════════════════════════════════════════════════════ */
 
 /* ── SURROUNDINGS FROM THE RENDER ─────────────────────────────────────
-   The real render (assets/oasis-38-layout.png) is used ONLY outside the
+   The real render (assets/oasis-38-layout.webp) is used ONLY outside the
    layout: highway, trees, village, garden. It sits underneath, and is cut
    away along your layout boundary, so your drawn layout always shows in
    full on top of it.
