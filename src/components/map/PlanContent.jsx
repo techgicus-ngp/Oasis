@@ -45,9 +45,9 @@ const SURROUND = {
   /* Trim edges, as a share of the picture size. The bottom is cut along
      a sloped line (bottomLeft → bottomRight) just above the highway kerb,
      so the whole highway is removed; trees, village and garden stay. */
-  crop: { top: 0.075, left: 0, right: 0, bottomLeft: 0.6705, bottomRight: 0.715 },
+  crop: { top: 0.116, left: 0.1095, right: 0, bottomLeft: 0.6705, bottomRight: 0.715 },
   kerb: 1.2,
-  adjust: false,
+  adjust: false,  // ← set true to open the measuring panel again
 };
 
 /* Images inside layout features, matched by the feature's title/name
@@ -716,81 +716,183 @@ const placementTransform = (m) => (
 );
 const round = (n, k = 2) => Math.round(n * 10 ** k) / 10 ** k;
 
-function AlignPanel({ value, auto, opacity, onChange, onOpacity, onReset }) {
+function AlignPanel({
+  value, auto, crop, autoCrop, opacity,
+  onChange, onCrop, onOpacity, onReset,
+}) {
   const [copied, setCopied] = React.useState(false);
+  const [tab, setTab] = React.useState('place');
+  const [collapsed, setCollapsed] = React.useState(false);
   if (typeof document === 'undefined') return null;
-  const set = (k) => (e) => {
-    const n = parseFloat(e.target.value);
+
+  const placeRows = [
+    { k: 'rotate', label: 'Rotate (°)', min: auto.rotate - 20, max: auto.rotate + 20, step: 0.005, fine: 0.05, d: 3 },
+    { k: 'skew', label: 'Skew (°)', min: -20, max: 20, step: 0.005, fine: 0.05, d: 3 },
+    { k: 'width', label: 'Width (m)', min: auto.width * 0.7, max: auto.width * 1.3, step: 0.01, fine: 0.1, d: 3 },
+    { k: 'height', label: 'Height (m)', min: auto.height * 0.7, max: auto.height * 1.3, step: 0.01, fine: 0.1, d: 3 },
+    { k: 'x', label: 'Move X (m)', min: auto.x - auto.width * 0.2, max: auto.x + auto.width * 0.2, step: 0.01, fine: 0.1, d: 3 },
+    { k: 'y', label: 'Move Y (m)', min: auto.y - auto.height * 0.4, max: auto.y + auto.height * 0.4, step: 0.01, fine: 0.1, d: 3 },
+  ];
+
+  /* crop is stored as a share of the picture (0–1), shown as % */
+  const cropRows = [
+    { k: 'top', label: 'Cut top (%)', min: 0, max: 50 },
+    { k: 'left', label: 'Cut left (%)', min: 0, max: 50 },
+    { k: 'right', label: 'Cut right (%)', min: 0, max: 50 },
+    { k: 'bottomLeft', label: 'Bottom edge – left end (%)', min: 30, max: 100 },
+    { k: 'bottomRight', label: 'Bottom edge – right end (%)', min: 30, max: 100 },
+  ];
+
+  const setPlace = (k, n) => {
     if (Number.isFinite(n)) onChange({ ...value, [k]: n });
   };
-  const bump = (k, by) => onChange({ ...value, [k]: round(value[k] + by, 3) });
-  const rows = [
-    { k: 'rotate', label: 'Rotate (°)', min: auto.rotate - 20, max: auto.rotate + 20, step: 0.05, fine: 0.05 },
-    { k: 'skew', label: 'Skew (°)', min: -20, max: 20, step: 0.05, fine: 0.05 },
-    { k: 'width', label: 'Width (m)', min: auto.width * 0.7, max: auto.width * 1.3, step: 0.1, fine: 0.1 },
-    { k: 'height', label: 'Height (m)', min: auto.height * 0.7, max: auto.height * 1.3, step: 0.1, fine: 0.1 },
-    { k: 'x', label: 'Move X (m)', min: auto.x - auto.width * 0.2, max: auto.x + auto.width * 0.2, step: 0.1, fine: 0.1 },
-    { k: 'y', label: 'Move Y (m)', min: auto.y - auto.height * 0.4, max: auto.y + auto.height * 0.4, step: 0.1, fine: 0.1 },
-  ];
-  const out = `placement: { x: ${round(value.x)}, y: ${round(value.y)}, rotate: ${round(value.rotate, 3)}, width: ${round(value.width)}, height: ${round(value.height)}, skew: ${round(value.skew, 3)} },`;
+  const setCropPct = (k, pct) => {
+    if (Number.isFinite(pct)) onCrop({ ...crop, [k]: round(pct / 100, 4) });
+  };
+
+  const placementLine = `placement: { x: ${round(value.x)}, y: ${round(value.y)}, rotate: ${round(value.rotate, 3)}, width: ${round(value.width)}, height: ${round(value.height)}, skew: ${round(value.skew, 3)} },`;
+  const cropLine = `crop: { top: ${round(crop.top, 4)}, left: ${round(crop.left, 4)}, right: ${round(crop.right, 4)}, bottomLeft: ${round(crop.bottomLeft, 4)}, bottomRight: ${round(crop.bottomRight, 4)} },`;
+  const out = `${placementLine}\n${cropLine}`;
+
   const copy = () => {
     try { navigator.clipboard.writeText(out); } catch (e) { /* ignore */ }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
+
   const btn = {
-    border: '1px solid #c9c2b4', background: '#fff', borderRadius: 6, cursor: 'pointer',
-    padding: '2px 7px', fontSize: 12, lineHeight: '18px',
+    border: '1px solid #c9c2b4', background: '#fff', borderRadius: 8, cursor: 'pointer',
+    minWidth: 30, height: 30, padding: '0 8px', fontSize: 15, lineHeight: '28px', color: '#2a241a',
   };
+  const numBox = {
+    width: 110, height: 30, padding: '0 8px', border: '1px solid #c9c2b4',
+    borderRadius: 8, textAlign: 'right', fontSize: 14, boxSizing: 'border-box',
+  };
+  const tabBtn = (on) => ({
+    flex: 1, height: 32, border: 'none', borderRadius: 8, cursor: 'pointer',
+    fontWeight: 600, fontSize: 13,
+    background: on ? '#2a241a' : 'transparent', color: on ? '#fff' : '#6b6355',
+  });
+
+  /* one measurement: label, − / number / +, and a slider */
+  const row = ({ key, label, v, min, max, step, fine, d, onSet }) => (
+    <div key={key} style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ flex: 1 }}>{label}</span>
+        <button type="button" style={btn} onClick={() => onSet(round(v - fine, d))}>−</button>
+        <input
+          type="number" step={step} value={round(v, d)}
+          onChange={(e) => onSet(parseFloat(e.target.value))}
+          style={numBox}
+        />
+        <button type="button" style={btn} onClick={() => onSet(round(v + fine, d))}>+</button>
+      </div>
+      <input
+        type="range" min={min} max={max} step={step} value={v}
+        onChange={(e) => onSet(parseFloat(e.target.value))}
+        style={{ width: '100%', marginTop: 4 }}
+      />
+    </div>
+  );
+
   return createPortal(
     <div
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
+      data-map-ui=""
       style={{
-        position: 'fixed', top: 16, right: 16, zIndex: 9999, width: 320,
-        background: 'rgba(255,253,248,0.97)', border: '1px solid #ddd5c4', borderRadius: 12,
-        boxShadow: '0 8px 28px rgba(0,0,0,0.25)', padding: 14,
-        font: '13px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif', color: '#2a241a',
+        position: 'fixed', top: 16, right: 16, zIndex: 9999,
+        width: 'min(420px, calc(100vw - 32px))',
+        maxHeight: 'calc(100vh - 32px)', overflowY: 'auto',
+        background: 'rgba(255,253,248,0.97)', border: '1px solid #ddd5c4', borderRadius: 16,
+        boxShadow: '0 8px 28px rgba(0,0,0,0.25)', padding: collapsed ? '12px 16px' : 18,
+        font: '14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif', color: '#2a241a',
+        boxSizing: 'border-box',
       }}
     >
-      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>Align layout picture</div>
-      <div style={{ fontSize: 12, color: '#6b6355', marginBottom: 10 }}>
-        Started at rotate <b>{round(auto.rotate, 2)}°</b>, skew <b>{round(auto.skew, 2)}°</b>.
-        The picture is shown over your layout while you adjust.
-      </div>
-      {rows.map(({ k, label, min, max, step, fine }) => (
-        <div key={k} style={{ marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ flex: 1 }}>{label}</span>
-            <button type="button" style={btn} onClick={() => bump(k, -fine)}>−</button>
-            <input
-              type="number" step={step} value={round(value[k], 3)} onChange={set(k)}
-              style={{ width: 84, padding: '2px 4px', border: '1px solid #c9c2b4', borderRadius: 6, textAlign: 'right' }}
-            />
-            <button type="button" style={btn} onClick={() => bump(k, fine)}>+</button>
-          </div>
-          <input type="range" min={min} max={max} step={step} value={value[k]} onChange={set(k)}
-            style={{ width: '100%' }} />
-        </div>
-      ))}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 10px' }}>
-        <span style={{ flex: 1 }}>Picture see-through</span>
-        <input type="range" min={0.1} max={1} step={0.05} value={opacity}
-          onChange={(e) => onOpacity(parseFloat(e.target.value))} style={{ width: 150 }} />
-      </div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" onClick={copy}
-          style={{ ...btn, flex: 1, padding: '6px 0', background: '#2a241a', color: '#fff', border: 'none' }}>
-          {copied ? 'Copied ✓' : 'Copy values'}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ flex: 1, fontWeight: 700, fontSize: 17 }}>Align layout picture</div>
+        <button type="button" style={btn} onClick={() => setCollapsed((c) => !c)}>
+          {collapsed ? 'Open' : 'Hide'}
         </button>
-        <button type="button" onClick={onReset} style={{ ...btn, padding: '6px 10px' }}>Reset</button>
       </div>
-      <div style={{ marginTop: 8, fontSize: 11, color: '#6b6355', wordBreak: 'break-all' }}>{out}</div>
+
+      {!collapsed && (
+        <>
+          <div style={{ fontSize: 13.5, color: '#6b6355', margin: '4px 0 12px' }}>
+            Auto-fit says rotate <b>{round(auto.rotate, 2)}°</b>, skew <b>{round(auto.skew, 2)}°</b>.
+            Red lines are your real plots.
+          </div>
+
+          <div style={{ display: 'flex', gap: 4, padding: 4, background: '#efe9dd', borderRadius: 10, marginBottom: 14 }}>
+            <button type="button" style={tabBtn(tab === 'place')} onClick={() => setTab('place')}>Position & size</button>
+            <button type="button" style={tabBtn(tab === 'crop')} onClick={() => setTab('crop')}>Crop edges</button>
+          </div>
+
+          {tab === 'place' && placeRows.map((r) => row({
+            ...r, key: r.k, v: value[r.k], onSet: (n) => setPlace(r.k, n),
+          }))}
+
+          {tab === 'crop' && cropRows.map((r) => row({
+            key: r.k, label: r.label, min: r.min, max: r.max,
+            step: 0.05, fine: 0.1, d: 2,
+            v: crop[r.k] * 100,
+            onSet: (n) => setCropPct(r.k, n),
+          }))}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 14px' }}>
+            <span style={{ flex: 1 }}>Picture see-through</span>
+            <input
+              type="range" min={0} max={1} step={0.05} value={opacity}
+              onChange={(e) => onOpacity(parseFloat(e.target.value))}
+              style={{ width: 180 }}
+            />
+          </div>
+
+          <div style={{
+            display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 14,
+            fontSize: 12.5, color: '#4a4232', background: '#f5f0e6', borderRadius: 10, padding: 10,
+          }}
+          >
+            <span>Picture size</span>
+            <b style={{ textAlign: 'right' }}>{round(value.width, 1)} × {round(value.height, 1)} m</b>
+            <span>Visible after crop</span>
+            <b style={{ textAlign: 'right' }}>
+              {round(value.width * (1 - crop.left - crop.right), 1)} × {round(value.height * (Math.max(crop.bottomLeft, crop.bottomRight) - crop.top), 1)} m
+            </b>
+            <span>Centre</span>
+            <b style={{ textAlign: 'right' }}>X {round(value.x, 2)} · Y {round(value.y, 2)}</b>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button" onClick={copy}
+              style={{ ...btn, flex: 1, height: 42, background: '#2a241a', color: '#fff', border: 'none', fontSize: 15 }}
+            >
+              {copied ? 'Copied ✓' : 'Copy values'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { onReset(); onCrop(autoCrop); }}
+              style={{ ...btn, height: 42, padding: '0 14px', fontSize: 15 }}
+            >
+              Reset to auto
+            </button>
+          </div>
+
+          <pre style={{
+            margin: '12px 0 0', fontSize: 12, color: '#6b6355',
+            whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontFamily: 'inherit',
+          }}
+          >
+            {out}
+          </pre>
+        </>
+      )}
     </div>,
     document.body,
   );
 }
-
 
 /* ── ROADS (service road + separator + highway), drawn in local frame ── */
 function SideRoads({ fr, sMin, sMax }) {
@@ -888,7 +990,6 @@ function SideRoads({ fr, sMin, sMax }) {
           {text}
         </text>
       ))}
-      {surroundOn && SURROUND.adjust && surroundEl2}
     </g>
   );
 }
@@ -1095,12 +1196,17 @@ export default function PlanContent({
      align panel is open it is shown over the layout instead, half
      see-through, so it can be lined up. */
   const [placement, setPlacement] = React.useState(SURROUND.placement);
-  const [panelOpacity, setPanelOpacity] = React.useState(0.55);
+  /* starts at 0: the map looks exactly as normal until you raise the
+     see-through slider to line the picture up */
+  const [panelOpacity, setPanelOpacity] = React.useState(0);
+  const [crop, setCrop] = React.useState(SURROUND.crop);
   const surroundOn = SURROUND.enabled && !!SURROUND.src;
 
-  const surroundEl2 = React.useMemo(() => {
+  /* The picture's crop shape and the "outside the layout" shape, shared
+     by the normal picture and the measuring overlay. */
+  const surroundClip = React.useMemo(() => {
     if (!surroundOn) return null;
-    const { top, left, right, bottomLeft, bottomRight } = SURROUND.crop;
+    const { top, left, right, bottomLeft, bottomRight } = crop;
     const cropId = `${uid}-crop`;
     const outId = `${uid}-outside`;
     /* Outside of the layout: a huge rectangle with the boundary punched
@@ -1111,18 +1217,10 @@ export default function PlanContent({
       const M = Math.max(x1 - x0, y1 - y0) * 4 + 2000;
       outsideD = `M${x0 - M} ${y0 - M}H${x1 + M}V${y1 + M}H${x0 - M}Z ${pathWithHoles(layoutBoundary)}`;
     }
-    const picture = (
-      <image
-        href={SURROUND.src}
-        x={0} y={0} width={1} height={1}
-        preserveAspectRatio="none"
-        imageRendering="optimizeQuality"
-        transform={placementTransform(placement)}
-        clipPath={`url(#${cropId})`}
-      />
-    );
-    return (
-      <g style={{ pointerEvents: 'none' }}>
+    return {
+      cropId,
+      outId: outsideD ? outId : null,
+      defs: (
         <defs>
           <clipPath id={cropId}>
             <polygon points={`${left},${top} ${1 - right},${top} ${1 - right},${bottomRight} ${left},${bottomLeft}`} />
@@ -1133,12 +1231,55 @@ export default function PlanContent({
             </clipPath>
           )}
         </defs>
-        {SURROUND.adjust
-          ? <g opacity={panelOpacity}>{picture}</g>
-          : <g clipPath={outsideD ? `url(#${outId})` : undefined}>{picture}</g>}
+      ),
+    };
+  }, [surroundOn, uid, hasBoundary, layoutBoundary, crop]);
+
+  const pictureOf = (clip) => (
+    <image
+      href={SURROUND.src}
+      x={0} y={0} width={1} height={1}
+      preserveAspectRatio="none"
+      imageRendering="optimizeQuality"
+      transform={placementTransform(placement)}
+      clipPath={`url(#${clip.cropId})`}
+    />
+  );
+
+  /* The picture exactly as it normally shows: underneath everything,
+     cut away inside the layout boundary. Drawn the same while measuring. */
+  const surroundEl2 = React.useMemo(() => {
+    if (!surroundClip) return null;
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {surroundClip.defs}
+        <g clipPath={surroundClip.outId ? `url(#${surroundClip.outId})` : undefined}>
+          {pictureOf(surroundClip)}
+        </g>
       </g>
     );
-  }, [surroundOn, uid, hasBoundary, layoutBoundary, placement, panelOpacity]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surroundClip, placement]);
+
+  /* Measuring only: the whole picture laid OVER the layout (see-through
+     slider), with your real plots in red on top to line it up against. */
+  const alignOverlayEl = React.useMemo(() => {
+    if (!surroundClip || !SURROUND.adjust) return null;
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {panelOpacity > 0 && <g opacity={panelOpacity}>{pictureOf(surroundClip)}</g>}
+        <g fill="none" stroke="#E53935" strokeWidth={0.35} strokeLinejoin="round">
+          {(layout.plots || []).map((f, i) => (
+            f.pts && f.pts.length ? <path key={f.name || i} d={pathWithHoles(f.pts)} /> : null
+          ))}
+          {hasBoundary && (
+            <path d={pathWithHoles(layoutBoundary)} strokeWidth={0.6} strokeDasharray="2 1.2" />
+          )}
+        </g>
+      </g>
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surroundClip, placement, panelOpacity, layout.plots, hasBoundary, layoutBoundary]);
 
   /* ── PERFORMANCE ───────────────────────────────────────────────────
      Hovering a plot re-renders this component. Everything below that
@@ -1464,13 +1605,16 @@ export default function PlanContent({
         <AlignPanel
           value={placement}
           auto={SURROUND.placement}
+          crop={crop}
+          autoCrop={SURROUND.crop}
           opacity={panelOpacity}
           onChange={setPlacement}
+          onCrop={setCrop}
           onOpacity={setPanelOpacity}
           onReset={() => setPlacement(SURROUND.placement)}
         />
       )}
-      {surroundOn ? (!SURROUND.adjust && surroundEl2) : (
+      {surroundOn ? surroundEl2 : (
         <>
           {surroundEl}
           {sideRoadsEl}
@@ -1500,6 +1644,9 @@ export default function PlanContent({
 
       {/* Entrance gate(s), drawn last so they sit on top. */}
       {gatesEl}
+
+      {/* Measuring only: picture + red plot lines over everything. */}
+      {alignOverlayEl}
     </g>
   );
 }
