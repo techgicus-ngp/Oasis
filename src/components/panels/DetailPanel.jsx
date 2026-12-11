@@ -173,8 +173,12 @@ export default function DetailPanel({
   const stMeta = STATUS[st];
 
   const doc = plot.doc || {};
-  const sqm = Math.round(plot.area);
-  const sqft = Math.round(plot.area * SQFT);
+  const sqm = plot.area;
+const sqft = plot.area * SQFT;
+const fmtArea = (v) => v.toLocaleString('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
   /* The plot's price, from the Firestore doc. Null when blank or 0, so
      the block simply doesn't draw. */
@@ -186,15 +190,15 @@ export default function DetailPanel({
      price appears. */
   if (typeof console !== 'undefined') {
     // eslint-disable-next-line no-console
-    console.log('plot', plot, 'doc keys', Object.keys(doc), 'price =', findPrice(plot));
+    // console.log('plot', plot, 'doc keys', Object.keys(doc), 'price =', findPrice(plot));
   }
 
   const figures = [
-    { label: 'Area', value: sqft.toLocaleString('en-IN'), unit: 'sq ft' },
-    { label: 'Area', value: sqm.toLocaleString('en-IN'), unit: 'm²' },
-    { label: 'Frontage', value: sides[sides.length - 1].toFixed(2), unit: 'm' },
-    { label: 'Perimeter', value: plot.sides.reduce((s, v) => s + v, 0).toFixed(2), unit: 'm' },
-  ];
+  { label: 'Area', value: fmtArea(sqft), unit: 'sq ft' },
+  { label: 'Area', value: fmtArea(sqm), unit: 'm²' },
+  { label: 'Frontage', value: sides[sides.length - 1].toFixed(2), unit: 'm' },
+  { label: 'Perimeter', value: plot.sides.reduce((s, v) => s + v, 0).toFixed(2), unit: 'm' },
+];
 
   /* Whatever the Flutter app has filled in. Blank fields stay off the
      panel rather than showing an empty row. */
@@ -589,9 +593,9 @@ export default function DetailPanel({
 
           <span className="pp-sep" />
           <span className="pp-mini">
-            {sqft.toLocaleString('en-IN')}
-            <em> sq ft</em>
-          </span>
+  {fmtArea(sqft)}
+  <em> sq ft</em>
+</span>
 
           {showQuick && (
             <div className="pp-quick">

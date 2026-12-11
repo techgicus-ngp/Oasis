@@ -1,340 +1,3 @@
-// // lib/quotationHtml.js — the printed quotation, as an A4 HTML document.
-
-// /**
-//  * The Flutter version builds this with the `pdf` package and hands it to
-//  * `Printing.layoutPdf`, which opens the system print sheet. The browser
-//  * already has that sheet, and its "Save as PDF" writes a real PDF — so
-//  * the web version is the same document expressed in HTML and handed to
-//  * window.print(), with no PDF library in the bundle at all.
-//  *
-//  * It is rendered into a separate window rather than a hidden div in the
-//  * app. A print stylesheet inside a single-page app has to out-specify
-//  * every rule the app already ships; a blank window starts from nothing,
-//  * so what you see in the preview is exactly this file.
-//  *
-//  * The layout mirrors the Flutter page: header bar, customer and project
-//  * side by side, milestone dates, then two columns — amounts on the left,
-//  * summary and balance breakdown on the right — total banner, terms,
-//  * signatures. It is built to fit ONE A4 page, which is why the type runs
-//  * small and the padding is tight.
-//  *
-//  * The logo is imported rather than referenced by path. The print window
-//  * is about:blank, so it has no base URL to resolve a relative path
-//  * against; whatever reaches the document has to be absolute or inlined.
-//  */
-
-// import logoAsset from '../assets/logo.png';
-
-// const BLUE = '#1565C0';
-// const DEEP = '#0D47A1';
-// const LIGHT = '#E3F2FD';
-// const GREEN = '#2E7D32';
-// const LIGHT_GREEN = '#E8F5E9';
-// const PURPLE = '#6A1B9A';
-// const LIGHT_PURPLE = '#EDE7F6';
-// const DIVIDER = '#BBDEFB';
-
-// const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
-// const nfmt = (n) => (n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-// const dfmt = (d) => (d
-//   ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-//   : '—');
-
-// /* HTML-escape everything that came from a user. A customer called
-//    "Sharma & Sons <Nagpur>" would otherwise break the document. */
-// const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
-//   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-// }[c]));
-
-// const kv = (k, v) => `
-//   <div class="kv"><span class="kv-k">${esc(k)}</span><span class="kv-v">${esc(v || '—')}</span></div>`;
-
-// const amt = (label, value, { head = false, total = false, alt = false, sub = '' } = {}) => `
-//   <div class="amt${head ? ' amt-head' : ''}${total ? ' amt-total' : ''}${alt ? ' amt-alt' : ''}">
-//     <span class="amt-l">${esc(label)}${sub ? `<em>${esc(sub)}</em>` : ''}</span>
-//     <span class="amt-v">${head ? esc(value) : inr(value)}</span>
-//   </div>`;
-
-// const sum = (label, value, alt = false) => `
-//   <div class="sum${alt ? ' sum-alt' : ''}"><span>${esc(label)}</span><span>${inr(value)}</span></div>`;
-
-// const milestone = (label, date, colour, bg) => {
-//   const on = !!date;
-//   return `
-//   <div class="ms" style="background:${on ? bg : '#F5F5F5'};border-color:${on ? colour : '#E0E0E0'}">
-//     <div class="ms-l" style="color:${on ? colour : '#9E9E9E'}">${esc(label)}</div>
-//     <div class="ms-d" style="color:${on ? colour : '#BDBDBD'};font-weight:${on ? 700 : 400}">${dfmt(date)}</div>
-//   </div>`;
-// };
-
-// const TERMS = [
-//   'If your accounts do not tally with our records please contact our office immediately.',
-//   'Please mention customer name, project name, plot no. & payment details behind your cheque or DD.',
-//   'Taxes as applicable by Govt. Cheque bounce charges will be applicable.',
-//   'In case of booking cancellation Rs. 1000/- will be charged.',
-//   'Agreement amount should be paid within 20 days and sale deed should be done within 3 months from the date of booking. If not the company will cancel the plot.',
-// ];
-
-// export function quotationHtml(q, { company = 'Shubh Aarambh', unit = 'Shubh Aarambh', logo = '' } = {}) {
-//   const ref = q.id ? q.id.slice(0, 8).toUpperCase() : '';
-//   const stampReg = q.stampDutyAmount + q.registrationAmount;
-
-//   return `<!doctype html>
-// <html><head><meta charset="utf-8"><title>Quotation ${esc(q.customerName)} ${esc(q.plotNumber)}</title>
-// <style>
-//   @page { size: A4; margin: 10mm 9mm; }
-//   * { box-sizing: border-box; }
-//   body {
-//     margin: 0; font-family: 'Noto Sans', 'Inter', system-ui, sans-serif;
-//     color: #111; font-size: 8px; line-height: 1.35;
-//     -webkit-print-color-adjust: exact; print-color-adjust: exact;
-//   }
-//   .bar {
-//     background: ${BLUE}; color: #fff; border-radius: 8px; padding: 8px 16px;
-//     display: flex; justify-content: space-between; align-items: center;
-//   }
-//   .brand { display: flex; align-items: center; gap: 10px; }
-//   .brand img { width: 70px; height: auto; padding: 3px; background: #fff; border-radius: 6px; object-fit: contain; }
-//   .brand h1 { margin: 0; font-size: 15px; letter-spacing: 1.2px; }
-//   .brand p { margin: 0; font-size: 9px; opacity: 0.85; }
-//   .tag { background: #fff; color: ${BLUE}; font-weight: 700; font-size: 10.5px;
-//          padding: 3px 12px; border-radius: 14px; display: inline-block; }
-//   .meta { text-align: right; font-size: 8.5px; opacity: 0.9; margin-top: 3px; }
-//   .ref { font-size: 7.5px; opacity: 0.6; }
-
-//   .row { display: flex; gap: 8px; align-items: flex-start; }
-//   .col { flex: 1; min-width: 0; }
-//   .gap { height: 5px; }
-
-//   .card { border: 0.5px solid ${DIVIDER}; border-radius: 6px; overflow: hidden; }
-//   .card > h2 { margin: 0; padding: 3px 8px; font-size: 8px; color: #fff; background: ${BLUE}; }
-//   .card.alt > h2 { background: ${DEEP}; }
-//   .card-body { background: ${LIGHT}; }
-//   .card.alt .card-body { background: #F8F9FA; }
-
-//   .kv { display: flex; padding: 2.5px 8px; font-size: 7.5px; }
-//   .kv-k { width: 60px; color: #616161; flex: none; }
-//   .kv-v { flex: 1; text-align: right; color: #000; font-size: 8px; word-break: break-word; }
-
-//   .sec { margin: 0 0 2px; padding: 3px 8px; border-radius: 4px;
-//          background: ${BLUE}; color: #fff; font-size: 8.5px; font-weight: 700; }
-//   .table { border: 0.5px solid ${DIVIDER}; border-radius: 4px; overflow: hidden; }
-//   .amt { display: flex; justify-content: space-between; gap: 8px; padding: 2.8px 8px; font-size: 8px; }
-//   .amt-l em { display: block; font-style: normal; font-size: 6.5px; color: #757575; }
-//   .amt-alt { background: ${LIGHT}; }
-//   .amt-head { background: ${BLUE}; color: #fff; font-weight: 700; }
-//   .amt-total { background: ${DEEP}; color: #fff; font-weight: 700; }
-//   .amt-head .amt-l em, .amt-total .amt-l em { color: #E0E0E0; }
-
-//   .box { border: 0.5px solid; border-radius: 6px; overflow: hidden; }
-//   .box > h3 { margin: 0; padding: 3px 8px; font-size: 8px; color: #fff; }
-//   .sum { display: flex; justify-content: space-between; padding: 2.8px 8px; font-size: 7.5px; color: #616161; }
-//   .sum span:last-child { font-weight: 700; color: #000; font-size: 8px; }
-//   .grand { display: flex; justify-content: space-between; padding: 4px 8px; color: #fff; font-weight: 700; font-size: 8.5px; }
-
-//   .ms { flex: 1; border: 0.5px solid; border-radius: 4px; padding: 4px 7px; }
-//   .ms-l { font-size: 6.5px; font-weight: 700; }
-//   .ms-d { font-size: 7.5px; margin-top: 1.5px; }
-
-//   .terms { border: 0.5px solid ${DIVIDER}; border-radius: 6px; overflow: hidden; background: #F8F9FA; }
-//   .terms > h2 { margin: 0; padding: 3px 8px; font-size: 7.5px; color: #fff; background: ${BLUE}; }
-//   .terms ol { margin: 0; padding: 4px 8px 4px 20px; }
-//   .terms li { font-size: 6.8px; color: #424242; margin-bottom: 1.5px; }
-
-//   .sign { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 6px; }
-//   .sign b { font-size: 7.5px; }
-//   .rule { width: 110px; height: 0.5px; background: #9E9E9E; margin-top: 14px; }
-//   .note { font-size: 6.5px; color: #9E9E9E; text-align: center; }
-
-//   .banner { background: ${DEEP}; color: #fff; border-radius: 6px; padding: 7px 16px;
-//             display: flex; justify-content: space-between; align-items: center; }
-//   .banner b { font-size: 11.5px; letter-spacing: 0.8px; }
-//   .banner span { font-size: 14px; font-weight: 700; }
-// </style></head>
-// <body>
-
-//   <div class="bar">
-//     <div class="brand">
-//       ${logo ? `<img src="${esc(logo)}" alt="">` : ''}
-//       <div><h1>${esc(company)}</h1><p>${esc(unit)}</p></div>
-//     </div>
-//     <div>
-//       <div class="tag">QUOTATION</div>
-//       <div class="meta">Date: ${dfmt(q.quotationDate)}</div>
-//       ${ref ? `<div class="meta ref">Ref: ${esc(ref)}</div>` : ''}
-//     </div>
-//   </div>
-
-//   <div class="gap"></div>
-
-//   <div class="row">
-//     <div class="col card"><h2>Customer Details</h2><div class="card-body">
-//       ${kv('Name', q.customerName)}${kv('Mobile', q.mobileNumber)}${kv('Address', q.address)}
-//     </div></div>
-//     <div class="col card alt"><h2>Project Details</h2><div class="card-body">
-//       ${kv('Project', q.projectName)}${kv('Plot No.', q.plotNumber)}
-//       ${kv('Plot Size', `${nfmt(q.plotSize)} sq ft`)}${kv('Rate', `${inr(q.ratePerSqFt)} / sq ft`)}
-//       ${kv('Prepared by', q.createdByName)}
-//     </div></div>
-//   </div>
-
-//   <div class="gap"></div>
-
-//   <div class="box" style="border-color:#CE93D8;background:${LIGHT_PURPLE}">
-//     <h3 style="background:${PURPLE}">Payment Milestone Dates</h3>
-//     <div class="row" style="padding:5px;gap:4px">
-//       ${milestone('Booking Date', q.bookingDate, BLUE, LIGHT)}
-//       ${milestone('Down Payment Date', q.downPaymentDate, GREEN, LIGHT_GREEN)}
-//       ${milestone('Sale Deed Date', q.saleDeederDate, PURPLE, '#F3E5F5')}
-//     </div>
-//   </div>
-
-//   <div class="gap"></div>
-
-//   <div class="row">
-//     <div class="col" style="flex:5">
-//       <div class="sec">1. Plot Amount</div>
-//       <div class="table">
-//         ${amt('Description', 'Amount', { head: true })}
-//         ${amt('Total Plot Amount', q.totalPlotAmount, { sub: `${nfmt(q.plotSize)} sq ft × ${inr(q.ratePerSqFt)}` })}
-//         ${amt(`Down Payment (${q.downPaymentOption || '20%'})`, q.downPayment, { alt: true })}
-//         ${amt('Booking', q.bookingAmount)}
-//         ${amt('Remaining', q.loanAmount)}
-//       </div>
-//       <div class="gap"></div>
-
-//       <div class="sec">2. Stamp Duty &amp; Registration</div>
-//       <div class="table">
-//         ${amt('Description', 'Amount', { head: true })}
-//         ${amt(`Stamp Duty (${Math.round(q.stampDutyPercent)}%)`, q.stampDutyAmount)}
-//         ${amt('Registration', q.registrationAmount, { alt: true })}
-//         ${amt('Stamp + Reg Total', stampReg, { total: true })}
-//       </div>
-//       <div class="gap"></div>
-
-//       <div class="sec">3. Administrative Charges</div>
-//       <div class="table">
-//         ${amt('Description', 'Amount', { head: true })}
-//         ${amt('Legal & 7/12', q.mutation)}
-//         ${amt('Maintenance (3 Years)', q.societyCharges)}
-//         ${amt('Admin Total', q.adminTotal, { total: true })}
-//       </div>
-//     </div>
-
-//     <div class="col" style="flex:4">
-//       <div class="box" style="border-color:#A5D6A7;background:${LIGHT_GREEN}">
-//         <h3 style="background:${GREEN}">Payment Summary</h3>
-  
-       
-//               ${sum('Plot Amount', q.totalPlotAmount)}
-//               ${amt('Stamp + Reg Total', stampReg)}
-//         ${sum('Admin Charges', q.adminTotal)}
-        
-//         <div class="grand" style="background:${GREEN}"><span>GRAND TOTAL</span><span>${inr(q.finalTotalAmount)}</span></div>
-//       </div>
-//       <div class="gap"></div>
-
-    
-//     </div>
-//   </div>
-
-//   <div class="gap"></div>
-
-//   <div class="banner"><b>FINAL TOTAL AMOUNT</b><span>${inr(q.finalTotalAmount)}</span></div>
-
-//   <div class="gap"></div>
-
-//   <div class="terms">
-//     <h2>TERMS &amp; CONDITIONS</h2>
-//     <ol>${TERMS.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
-//   </div>
-
-//   <div class="sign">
-//     <div><b>Customer Signature</b><div class="rule"></div></div>
-//     <div class="note">This is a computer-generated quotation.<br>All amounts are in Indian Rupees (₹).</div>
-//     <div style="text-align:right"><b>Authorized Signature</b><div class="rule"></div></div>
-//   </div>
-
-// </body></html>`;
-// }
-
-// /**
-//  * Inline the logo as a data URI.
-//  *
-//  * The bundler turns the import into a root-relative URL ("/assets/logo-
-//  * a1b2c3.jpeg"), which the print window cannot resolve — about:blank has
-//  * no base to resolve it against. Inlining also removes the network fetch
-//  * that would otherwise still be in flight when the print sheet opens.
-//  * Converted once per session and cached; if the fetch fails we fall back
-//  * to an absolute URL, which at least renders on screen.
-//  */
-// let cachedLogo = null;
-
-// async function logoAsDataUrl(src) {
-//   if (!src) return '';
-//   if (src.startsWith('data:')) return src;
-//   if (cachedLogo) return cachedLogo;
-//   try {
-//     const blob = await (await fetch(src)).blob();
-//     cachedLogo = await new Promise((resolve, reject) => {
-//       const reader = new FileReader();
-//       reader.onload = () => resolve(reader.result);
-//       reader.onerror = reject;
-//       reader.readAsDataURL(blob);
-//     });
-//     return cachedLogo;
-//   } catch {
-//     return new URL(src, window.location.href).href;
-//   }
-// }
-
-// /**
-//  * Write the document into a new window, optionally printing it.
-//  *
-//  * The window has to be opened synchronously, before the first await, or
-//  * the pop-up blocker treats it as unrelated to the click that started it.
-//  * Printing waits on the images rather than on w.onload: after a
-//  * document.write the load event can fire before the handler is attached,
-//  * and then the print sheet never opens at all.
-//  */
-// async function openQuotationWindow(q, opts = {}, print) {
-//   const w = window.open('', '_blank', 'width=900,height=1200');
-//   if (!w) return false;               // pop-up blocked
-
-//   const logo = await logoAsDataUrl(opts.logo ?? logoAsset);
-//   w.document.write(quotationHtml(q, { ...opts, logo }));
-//   w.document.close();
-
-//   if (print) {
-//     await Promise.all([...w.document.images].map((img) => (img.complete
-//       ? null
-//       : new Promise((resolve) => { img.onload = img.onerror = resolve; }))));
-//     w.focus();
-//     w.print();
-//   }
-//   return true;
-// }
-
-// /** Open the print sheet. Returns false if the pop-up was blocked. */
-// export function printQuotation(q, opts) {
-//   return openQuotationWindow(q, opts, true);
-// }
-
-// /** Preview without the print sheet — same document, no dialog. */
-// export function previewQuotation(q, opts) {
-//   return openQuotationWindow(q, opts, false);
-// }
-
-
-
-
-
-
-
-
-
-
 // lib/quotationHtml.js — the printed quotation, as an A4 HTML document.
 //
 // Layout matches the Oasis 38 quotation: blue header with logo, Customer
@@ -346,6 +9,11 @@
 // Rendered into a separate window and handed to window.print(), so the
 // browser's "Save as PDF" produces the PDF. The logo is inlined as a data
 // URI because the about:blank print window cannot resolve relative paths.
+//
+// Fields read from the quotation object (q) for the cards:
+//   customer: customerName, mobileNumber, email, address
+//   project:  projectName, plotNumber, plotSize, plotDimensions,
+//             plotFacing, ratePerSqFt, createdByName
 
 import logoAsset from '../assets/logo.png';
 
@@ -359,12 +27,25 @@ const GREEN_HEAD = '#388E3C';
 const LIGHT_GREEN = '#E8F5E9';
 const ORANGE = '#F5821F';
 const LIGHT_ORANGE = '#FFF6E0';
+const GOLD = '#A8844E';        // matches the Oasis logo
+const GOLD_SOFT = '#E6D5B8';
+const NAVY = '#0B2E5C';
+/* One plain system font for everything. Web fonts (Google Fonts) load
+   late, and the PDF is a picture of the page, so a web font often isn't
+   ready when the picture is taken and the PDF comes out in a different
+   font from the preview. A font already on the device is always ready,
+   so preview, print and PDF match. */
+const SANS = "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 
 const rs = (n) => `Rs. ${Math.round(n || 0).toLocaleString('en-IN')}`;
-const nfmt = (n) => (n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dfmt = (d) => (d
-  ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-  : '—');
+const nfmt = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dfmt = (d) => {
+  if (!d) return '—';
+  const x = typeof d?.toDate === 'function' ? d.toDate() : new Date(d);
+  return Number.isNaN(x.getTime())
+    ? '—'
+    : x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -390,11 +71,16 @@ const TERMS = [
   'All charges are in INR (Rs.).',
 ];
 
-export function quotationHtml(q, { company = 'Oasis', subtitle = 'Real Estate Quotation', logo = '' } = {}) {
+export function quotationHtml(q, { company = '', subtitle = '', logo = '' } = {}) {
   const ref = q.id ? q.id.slice(0, 8).toUpperCase() : '';
-  const dsc = q.dsc || 0;
-  const stampReg = (q.stampDutyAmount || 0) + (q.registrationAmount || 0) + dsc;
-  const title = (company || q.projectName || 'Quotation').toUpperCase();
+  const dsc = Number(q.dsc) || 0;
+  const stampReg = (Number(q.stampDutyAmount) || 0) + (Number(q.registrationAmount) || 0) + dsc;
+  const pctRaw = parseFloat(String(q.downPaymentPercent ?? q.downPaymentOption ?? '').replace('%', ''));
+  const downLabel = Number.isFinite(pctRaw) ? `Down Payment (${pctRaw}%)` : 'Down Payment';
+  /* Header = the layout this quotation was made for (e.g. "Oasis 38"),
+     taken from the quotation's own projectName. `company` is only a
+     fallback for old records saved without a project name. */
+  const title = (String(q.projectName || '').trim() || company || 'Oasis').toUpperCase();
 
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>Quotation ${esc(q.customerName)} ${esc(q.plotNumber)}</title>
@@ -402,43 +88,66 @@ export function quotationHtml(q, { company = 'Oasis', subtitle = 'Real Estate Qu
   @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
   body {
-    margin: 0; font-family: Helvetica, Arial, sans-serif; color: #222;
-    font-size: 11px; line-height: 1.3;
+    margin: 0; font-family: ${SANS}; color: #1F2937;
+    font-size: 10.5px; line-height: 1.35;
+    -webkit-font-smoothing: antialiased;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .gap { height: 14px; }
 
-  /* header */
-  .bar { background: ${BLUE}; color: #fff; border-radius: 10px; padding: 12px 20px;
-         display: flex; justify-content: space-between; align-items: center; }
-  .brand { display: flex; align-items: center; gap: 16px; }
-  .brand img { width: 74px; height: 74px; object-fit: contain; border-radius: 3px; }
-  .brand h1 { margin: 0; font-size: 22px; font-weight: 700; }
-  .brand p { margin: 4px 0 0; font-size: 12px; }
-  .right { text-align: right; }
-  .tag { display: inline-block; background: #fff; color: ${BLUE}; font-weight: 700;
-         font-size: 13px; padding: 6px 26px; border-radius: 16px; }
-  .meta { font-size: 11px; margin-top: 8px; }
-  .ref { font-size: 10px; margin-top: 3px; opacity: 0.9; }
+  /* header — letterhead style: logo | gold rule | project name in a
+     serif, document title and reference block on the right, and a
+     gold-over-blue double rule underneath. */
+  .head-wrap { padding: 4px 4px 0; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 20px;
+         padding: 6px 6px 12px; }
+  .brand { display: flex; align-items: center; gap: 18px; min-width: 0; }
+  .brand img { width: 78px; height: 78px; object-fit: contain; flex: none; }
+  .vrule { width: 1px; align-self: stretch; margin: 6px 0;
+           background: linear-gradient(180deg, transparent, ${GOLD} 20%, ${GOLD} 80%, transparent); }
+  .eyebrow { font-family: ${SANS}; font-size: 8.5px;
+             font-weight: 600; letter-spacing: 2.6px; text-transform: uppercase; color: ${GOLD}; }
+  .brand h1 { margin: 3px 0 0; font-family: ${SANS};
+              font-size: 30px; font-weight: 700; line-height: 1.05; color: ${NAVY};
+              letter-spacing: 1.2px; }
+  .brand p { margin: 4px 0 0; font-family: ${SANS};
+             font-size: 10px; color: #6B7684; letter-spacing: 0.3px; }
+  .brand p:empty { display: none; }
+
+  .right { text-align: right; flex: none; }
+  .doc-title { font-family: ${SANS};
+               font-size: 13px; font-weight: 700; letter-spacing: 4px; color: ${NAVY};
+               padding-bottom: 5px; border-bottom: 1.5px solid ${GOLD}; display: inline-block; }
+  .doc-meta { margin-top: 7px; border-collapse: collapse; margin-left: auto;
+              font-family: ${SANS}; }
+  .doc-meta td { padding: 1.5px 0; font-size: 10px; }
+  .doc-meta td:first-child { color: #8A94A2; text-transform: uppercase; letter-spacing: 1px;
+                             font-size: 8.5px; padding-right: 12px; text-align: right; }
+  .doc-meta td:last-child { color: #1F2937; font-weight: 600; text-align: right;
+                            }
+  .rule-gold { height: 2px; background: ${GOLD}; }
+  .rule-blue { height: 1px; background: ${BLUE}; margin-top: 2px; opacity: 0.55; }
 
   /* customer / project */
   .cards { display: flex; gap: 14px; align-items: stretch; }
   .card { flex: 1; border: 1px solid ${DIVIDER}; border-radius: 8px; overflow: hidden; }
-  .card h2 { margin: 0; padding: 8px 12px; font-size: 12px; color: #fff; background: ${BLUE}; }
+  .card h2 { margin: 0; padding: 8px 12px; font-size: 10.5px; font-weight: 600; letter-spacing: 1.1px;
+             text-transform: uppercase; color: #fff; background: ${BLUE}; }
   .card.alt h2 { background: ${DEEP}; }
   .card-body { padding: 8px 12px; background: ${LIGHT}; height: 100%; }
   .card.alt .card-body { background: ${LIGHTER}; padding-top: 6px; }
   .kv { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
-  .card.alt .kv { padding: 2.5px 0; }
+  .card.alt .kv { padding: 2px 0; }
   .kv-k { color: #555; flex: none; }
-  .kv-v { font-weight: 700; color: #111; text-align: right; word-break: break-word; }
+  .kv-v { font-weight: 600; color: #111827; text-align: right; word-break: break-word; overflow-wrap: anywhere; }
 
   /* columns */
   .cols { display: flex; gap: 16px; align-items: flex-start; }
   .left { flex: 1.05; min-width: 0; }
   .side { flex: 1; min-width: 0; }
 
-  .sec { background: ${BLUE}; color: #fff; font-weight: 700; font-size: 12px;
+  .sec { background: ${BLUE}; color: #fff; font-weight: 600; font-size: 10.5px;
+         letter-spacing: 1px; text-transform: uppercase;
          padding: 7px 12px; border-radius: 6px; margin-bottom: 6px; }
   .table { border: 1px solid ${DIVIDER}; }
   .tr { display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -446,56 +155,76 @@ export function quotationHtml(q, { company = 'Oasis', subtitle = 'Real Estate Qu
   .tr:last-child { border-bottom: none; }
   .tr em { display: block; font-style: normal; font-size: 8.5px; color: #777; margin-top: 1px; }
   .tr.alt { background: ${LIGHT}; }
-  .tr.head { background: ${BLUE}; color: #fff; font-weight: 700; }
-  .tr.total { background: ${DEEP}; color: #fff; font-weight: 700; }
+  .tr.head { background: ${BLUE}; color: #fff; font-weight: 600; font-size: 9.5px;
+             letter-spacing: 0.8px; text-transform: uppercase; }
+  .tr.total { background: ${DEEP}; color: #fff; font-weight: 600; }
 
   /* summary boxes */
   .box { border: 1px solid; border-radius: 8px; overflow: hidden; }
-  .box h3 { margin: 0; padding: 8px 12px; font-size: 12px; color: #fff; }
+  .box h3 { margin: 0; padding: 8px 12px; font-size: 10.5px; font-weight: 600;
+            letter-spacing: 1.1px; text-transform: uppercase; color: #fff; }
   .box-body { padding: 4px 0; }
   .ln { display: flex; justify-content: space-between; padding: 5px 12px; color: #555; }
-  .ln span:last-child { font-weight: 700; color: #111; }
+  .ln span:last-child { font-weight: 600; color: #111827; }
   .grand { display: flex; justify-content: space-between; padding: 10px 12px;
-           color: #fff; font-weight: 700; font-size: 12.5px; }
+           color: #fff; font-weight: 600; font-size: 11.5px; letter-spacing: 0.4px; }
 
   .terms { border: 1px solid #CFE0F5; background: ${LIGHTER}; border-radius: 8px; padding: 10px 12px; }
-  .terms h4 { margin: 0 0 6px; font-size: 12px; color: ${BLUE}; }
+  .terms h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: ${NAVY}; }
   .terms div { font-size: 10px; color: #666; margin-bottom: 3px; }
 
   /* footer */
   .banner { background: ${DEEP}; color: #fff; border-radius: 10px; padding: 14px 24px;
             display: flex; justify-content: space-between; align-items: center; }
-  .banner b { font-size: 17px; }
-  .banner span { font-size: 22px; font-weight: 700; }
+  .banner b { font-size: 17px; font-weight: 700; letter-spacing: 1px; }
+  .banner span { font-size: 21px; font-weight: 700; }
 
   .sign { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 4px; }
-  .sign b { font-size: 11px; color: #555; }
+  .sign b { font-size: 9.5px; font-weight: 600; color: #4B5563; letter-spacing: 0.8px; text-transform: uppercase; }
   .rule { width: 170px; border-top: 1px solid ${DIVIDER}; margin-top: 34px; }
   .note { font-size: 9.5px; color: #666; text-align: center; padding-top: 16px; }
 </style></head>
 <body>
 
-  <div class="bar">
-    <div class="brand">
-      ${logo ? `<img src="${esc(logo)}" alt="">` : ''}
-      <div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div>
+  <div class="head-wrap">
+    <div class="bar">
+      <div class="brand">
+        ${logo ? `<img src="${esc(logo)}" alt=""><span class="vrule"></span>` : ''}
+        <div>
+          <div class="eyebrow">Plot Price Quotation</div>
+          <h1>${esc(title)}</h1>
+          <p>${esc(subtitle)}</p>
+        </div>
+      </div>
+      <div class="right">
+        <div class="doc-title">QUOTATION</div>
+        <table class="doc-meta">
+          <tr><td>Date</td><td>${dfmt(q.quotationDate)}</td></tr>
+          ${ref ? `<tr><td>Ref No.</td><td>${esc(ref)}</td></tr>` : ''}
+          ${q.plotNumber ? `<tr><td>Plot No.</td><td>${esc(q.plotNumber)}</td></tr>` : ''}
+        </table>
+      </div>
     </div>
-    <div class="right">
-      <div class="tag">QUOTATION</div>
-      <div class="meta">Date: ${dfmt(q.quotationDate)}</div>
-      ${ref ? `<div class="ref">Ref: ${esc(ref)}</div>` : ''}
-    </div>
+    <div class="rule-gold"></div>
+    <div class="rule-blue"></div>
   </div>
 
   <div class="gap"></div>
 
   <div class="cards">
     <div class="card"><h2>Customer Details</h2><div class="card-body">
-      ${kv('Name', q.customerName)}${kv('Mobile', q.mobileNumber)}${kv('Address', q.address)}
+      ${kv('Name', q.customerName)}
+      ${kv('Mobile', q.mobileNumber)}
+      ${kv('Email', q.email)}
+      ${kv('Address', q.address)}
     </div></div>
     <div class="card alt"><h2>Project Details</h2><div class="card-body">
-      ${kv('Project', q.projectName)}${kv('Plot No.', q.plotNumber)}
-      ${kv('Plot Size', `${nfmt(q.plotSize)} sq ft`)}${kv('Rate', `${rs(q.ratePerSqFt)} / sq ft`)}
+      ${kv('Project', q.projectName)}
+      ${kv('Plot No.', q.plotNumber)}
+      ${kv('Plot Size', `${nfmt(q.plotSize)} sq ft`)}
+      ${kv('Dimensions', q.plotDimensions)}
+      ${kv('Facing', q.plotFacing)}
+      ${kv('Rate', `${rs(q.ratePerSqFt)} / sq ft`)}
       ${kv('Prepared by', q.createdByName)}
     </div></div>
   </div>
@@ -509,7 +238,7 @@ export function quotationHtml(q, { company = 'Oasis', subtitle = 'Real Estate Qu
         ${head()}
         ${row('Total Plot Amount', q.totalPlotAmount, { sub: `${nfmt(q.plotSize)} sq ft x ${rs(q.ratePerSqFt)}` })}
         ${row('Booking Amount', q.bookingAmount, { alt: true })}
-        ${row('Down Payment', q.downPayment)}
+        ${row(downLabel, q.downPayment)}
         ${row('Loan Amount', q.loanAmount, { alt: true })}
       </div>
       <div class="gap"></div>
@@ -550,7 +279,7 @@ export function quotationHtml(q, { company = 'Oasis', subtitle = 'Real Estate Qu
         <div class="box-body">
           ${line('Total Plot Amount', q.totalPlotAmount)}
           ${line('- Booking Amount', q.bookingAmount)}
-          ${line('- Down Payment', q.downPayment)}
+          ${line(`- ${downLabel}`, q.downPayment)}
         </div>
         <div class="grand" style="background:${ORANGE}"><span>= Loan Amount</span><span>${rs(q.loanAmount)}</span></div>
       </div>
@@ -613,6 +342,13 @@ async function openQuotationWindow(q, opts = {}, print) {
     await Promise.all([...w.document.images].map((img) => (img.complete
       ? null
       : new Promise((resolve) => { img.onload = img.onerror = resolve; }))));
+    // Let the web fonts finish so the serif title prints, not the fallback.
+    try {
+      await Promise.race([
+        w.document.fonts?.ready,
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    } catch { /* print with fallback fonts */ }
     w.focus();
     w.print();
   }
@@ -627,4 +363,162 @@ export function printQuotation(q, opts) {
 /** Preview without the print sheet. */
 export function previewQuotation(q, opts) {
   return openQuotationWindow(q, opts, false);
+}
+/* =====================================================================
+   PDF — the same sheet as a real .pdf file, for Download and WhatsApp.
+
+   The HTML is rendered into an off-screen iframe (so the app's own CSS
+   can't leak in), photographed with html2canvas and placed on one A4
+   page with jsPDF. Both libraries are loaded only when a PDF is asked
+   for, so they add nothing to the app's first load.
+
+     npm install html2canvas jspdf
+===================================================================== */
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const slug = (s) => String(s || '')
+  .trim()
+  .replace(/[^\p{L}\p{N}]+/gu, '-')
+  .replace(/^-+|-+$/g, '');
+
+/** e.g. Quotation-Oasis-38-Plot-51-Rohan-Deshmukh.pdf */
+export function quotationFileName(q) {
+  const parts = ['Quotation', slug(q.projectName), q.plotNumber ? `Plot-${slug(q.plotNumber)}` : '', slug(q.customerName)];
+  return `${parts.filter(Boolean).join('-')}.pdf`;
+}
+
+async function renderCanvas(q, opts = {}) {
+  const logo = await logoAsDataUrl(opts.logo ?? logoAsset);
+  const html = quotationHtml(q, { ...opts, logo });
+
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  // 794 CSS px = A4 width at 96 dpi
+  frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;height:1123px;border:0;';
+  document.body.appendChild(frame);
+
+  try {
+    await new Promise((resolve) => {
+      frame.onload = resolve;
+      frame.srcdoc = html;
+    });
+    const doc = frame.contentDocument;
+    // the printer's 10 mm margin, as padding
+    doc.body.style.padding = '30px 32px';
+    doc.body.style.background = '#fff';
+
+    await Promise.all([...doc.images].map((img) => (img.complete
+      ? null
+      : new Promise((r) => { img.onload = img.onerror = r; }))));
+    try { await Promise.race([doc.fonts?.ready, wait(2500)]); } catch { /* fallback fonts */ }
+
+    const height = Math.max(doc.documentElement.scrollHeight, 1123);
+    frame.style.height = `${height}px`;
+
+    const { default: html2canvas } = await import('html2canvas');
+    return await html2canvas(doc.body, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      windowWidth: 794,
+      windowHeight: height,
+      logging: false,
+    });
+  } finally {
+    frame.remove();
+  }
+}
+
+/** The quotation as a PDF Blob (one A4 page). */
+export async function quotationPdfBlob(q, opts) {
+  const canvas = await renderCanvas(q, opts);
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+
+  const PW = 210;
+  const PH = 297;
+  let w = PW;
+  let h = (canvas.height * PW) / canvas.width;
+  if (h > PH) { w = (PW * PH) / h; h = PH; }      // shrink a long sheet onto one page
+
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (PW - w) / 2, 0, w, h);
+  pdf.setProperties({
+    title: `Quotation – ${q.customerName || ''} – Plot ${q.plotNumber || ''}`,
+    subject: q.projectName || 'Quotation',
+  });
+  return pdf.output('blob');
+}
+
+/** The quotation as a File, ready for navigator.share. */
+export async function quotationPdfFile(q, opts) {
+  const blob = await quotationPdfBlob(q, opts);
+  return new File([blob], quotationFileName(q), { type: 'application/pdf' });
+}
+
+/** Save a Blob/File to the device's Downloads. */
+export function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name || blob.name || 'quotation.pdf';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Generate the PDF and download it. */
+export async function downloadQuotationPdf(q, opts) {
+  const file = await quotationPdfFile(q, opts);
+  saveFile(file);
+  return file;
+}
+
+/** The customer's number as WhatsApp wants it: digits, with 91 for a 10-digit Indian number. */
+export function whatsappNumber(raw) {
+  const d = String(raw || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (d.length === 10) return `91${d}`;
+  return d;
+}
+
+/** The message that goes with the PDF. */
+export function whatsappText(q) {
+  const lines = [
+    `Dear ${q.customerName || 'Sir/Madam'},`,
+    '',
+    `Please find attached the quotation for Plot ${q.plotNumber || '—'}${q.projectName ? `, ${q.projectName}` : ''}.`,
+    `Final total: ${rs(q.finalTotalAmount)}`,
+  ];
+  if (q.createdByName) lines.push('', `Regards,`, q.createdByName);
+  return lines.join('\n');
+}
+
+/** True where the browser can hand a PDF to the share sheet (phones, most tablets). */
+export function canSharePdf() {
+  try {
+    return typeof navigator !== 'undefined'
+      && typeof navigator.canShare === 'function'
+      && navigator.canShare({ files: [new File(['x'], 'q.pdf', { type: 'application/pdf' })] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Open the share sheet with the PDF attached; WhatsApp is one of the
+ * targets. Returns 'shared' | 'cancelled' | 'needs-tap' | 'failed'.
+ * 'needs-tap' means generating the PDF took long enough that the browser
+ * no longer counts the tap — tapping again shares the ready file at once.
+ */
+export async function sharePdf(file, q) {
+  try {
+    await navigator.share({ files: [file], title: file.name, text: whatsappText(q) });
+    return 'shared';
+  } catch (e) {
+    if (e?.name === 'AbortError') return 'cancelled';
+    if (e?.name === 'NotAllowedError') return 'needs-tap';
+    return 'failed';
+  }
 }

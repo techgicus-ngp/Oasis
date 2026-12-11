@@ -101,9 +101,9 @@ export default function PlanPage({ share = false }) {
 
   /* DEBUG — delete both lines once the colours work. */
   // eslint-disable-next-line no-console
-  console.log('plot sample:', layout && [...layout.byName.values()][0]);
-  // eslint-disable-next-line no-console
-  console.log('categories:', categories);
+  // console.log('plot sample:', layout && [...layout.byName.values()][0]);
+  // // eslint-disable-next-line no-console
+  // console.log('categories:', categories);
 
   const fitWholePlan = useCallback(() => {
     const map = mapRef.current;

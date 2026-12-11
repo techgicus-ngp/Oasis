@@ -23,6 +23,7 @@ import { GOOGLE_MAP_STYLE_ID, PAD, MAX_SHEET } from "../../config/site";
 import { clamp } from "../../lib/units";
 import { quadMatrix } from "../../lib/matrix";
 import { pathWithHoles } from "../../lib/geometry";
+
 import { EMPTY_FILTERS } from "../../lib/filters";
 import {
   ACCENT,
@@ -38,6 +39,24 @@ import {
 } from "../../theme/tokens";
 
 import "../../styles/home.css";
+import DocumentsButton from "./DocumentsButton";
+import certificatePdf from "../../assets/Oasis 38_Pamplet.pdf";
+import pamphletPdf from "../../assets/LONARA.pdf CERTIFICATE.pdf";
+
+const PROJECT_DOCS = [
+  {
+    title: "Certificate",
+    subtitle: "Approval certificate",
+    fileName: "Certificate.pdf",
+    url: certificatePdf,
+  },
+  {
+    title: "Pamphlet",
+    subtitle: "Project brochure",
+    fileName: "Pamphlet.pdf",
+    url: pamphletPdf,
+  },
+];
 
 export const DOWN_MS = 190; // the old plot sinking
 export const UP_MS = 430; // the new one rising
@@ -512,8 +531,8 @@ const categoryMap = useMemo(() => {
   return z;
 }, [categories, plots]);
 useEffect(() => {
-  console.log('sample plot', plots[0]);
-  console.log('categoryMap size', Object.keys(categoryMap).length, categoryMap);
+  // console.log('sample plot', plots[0]);
+  // console.log('categoryMap size', Object.keys(categoryMap).length, categoryMap);
 }, [plots, categoryMap]);
   /* Screen edges that are spoken for. Broken apart and re-assembled
      because an inline `reserve` object is new on every render. */
@@ -1529,11 +1548,11 @@ useEffect(() => {
     if (CAMERA_DEBUG) {
       maps.event.addListenerOnce(m, "tilesloaded", () => {
         // eslint-disable-next-line no-console
-        console.log("rendering:", m.getRenderingType());
+        // console.log("rendering:", m.getRenderingType());
         m.moveCamera({ heading: 45, tilt: 45 });
         setTimeout(() => {
           // eslint-disable-next-line no-console
-          console.log("after moveCamera:", m.getHeading(), m.getTilt());
+          // console.log("after moveCamera:", m.getHeading(), m.getTilt());
           m.moveCamera({ heading: 0, tilt: 0 });
         }, 400);
       });
@@ -2342,7 +2361,11 @@ useEffect(() => {
         selectedRef={selRef}
         onReset={resetHeading}
       />
-
+<DocumentsButton
+        docs={PROJECT_DOCS}
+        right={safeArea("right", 8)}
+        top={FIT_PAD.top + 4 + 44 + 14}
+      />
       {/* Zoom, on screen, while a plot is raised. The only zoom that is
           guaranteed reachable (pinch can be swallowed, wheel needs a
           mouse). zIndex 6 puts it over the orbit surface. 44 px is the

@@ -1,333 +1,3 @@
-// import React, { useState } from 'react';
-// import { motion } from 'framer-motion';
-
-// import { inr, plain, shortDate } from './HomeParts';
-// import { ACCENT, HAIR, MONO, PANEL, SANS } from '../theme/tokens';
-// import { printQuotation, previewQuotation } from '../lib/quotationHtml';
-// import { deleteQuotation } from '../services/Quotationservice';
-
-// /**
-//  * The quotation itself, ported from quotation_detail_screen.dart.
-//  *
-//  * This is what a card opens. Printing lives IN here rather than on the
-//  * card, because a print is irreversible from the customer's point of
-//  * view — the sheet comes out with their name on it — and the figures
-//  * should be read once before that happens. One tap from a list straight
-//  * to the printer is a way to hand someone the wrong quotation.
-//  *
-//  * The document itself is not re-implemented here: the Print button hands
-//  * the same record to quotationHtml, so the sheet on screen and the sheet
-//  * on paper can never drift apart.
-//  */
-
-// const GREEN = '#8CC98F';
-// const AMBER = '#E0B15C';
-
-// export default function QuotationDetail({
-//   quotation: q, isAdmin = false, onClose, onEdit, onDeleted,
-// }) {
-//   const [busy, setBusy] = useState(false);
-//   const [err, setErr] = useState('');
-//   const [confirmDelete, setConfirmDelete] = useState(false);
-
-//   const stampReg = q.stampDutyAmount + q.registrationAmount;
-
-//   const print = () => {
-//     if (!printQuotation(q)) {
-//       setErr('The print window was blocked. Allow pop-ups for this site.');
-//     }
-//   };
-
-//   const preview = () => {
-//     if (!previewQuotation(q)) {
-//       setErr('The preview window was blocked. Allow pop-ups for this site.');
-//     }
-//   };
-
-//   /* The Flutter app attaches the PDF to the system share sheet. A browser
-//      can only do that with a File in hand, and building one would mean
-//      shipping a PDF library to do what the print dialog already does — so
-//      this shares the figures as text, and the PDF route is Print → Save
-//      as PDF → share the file. */
-//   const share = async () => {
-//     const text = [
-//       `Quotation · ${q.projectName} · Plot ${q.plotNumber}`,
-//       `${q.customerName}${q.mobileNumber ? ` · ${q.mobileNumber}` : ''}`,
-//       `${plain.format(q.plotSize)} sq ft @ ${inr.format(q.ratePerSqFt)}/sq ft`,
-//       `Total ${inr.format(q.finalTotalAmount)}`,
-//     ].join('\n');
-//     try {
-//       if (navigator.share) await navigator.share({ title: 'Quotation', text });
-//       else {
-//         await navigator.clipboard.writeText(text);
-//         setErr('Summary copied to the clipboard.');
-//       }
-//     } catch {
-//       /* the user dismissed the share sheet — not an error */
-//     }
-//   };
-
-//   const remove = async () => {
-//     if (!q.id) return;
-//     setBusy(true);
-//     try {
-//       await deleteQuotation(q.id);
-//       if (onDeleted) onDeleted(q.id);
-//       onClose();
-//     } catch (e) {
-//       setBusy(false);
-//       setErr(e?.message || 'Could not delete this quotation.');
-//     }
-//   };
-
-//   const Row = ({ label, value, strong, auto }) => (
-//     <div style={{
-//       display: 'flex', justifyContent: 'space-between', gap: 12,
-//       padding: '9px 0', borderBottom: `1px solid ${HAIR}`,
-//       fontFamily: MONO, fontSize: strong ? 14 : 13,
-//       fontWeight: strong ? 700 : 500,
-//       color: strong ? ACCENT : auto ? GREEN : '#D5DBE2',
-//     }}>
-//       <span>{label}</span><span>{inr.format(value)}</span>
-//     </div>
-//   );
-
-//   const Section = ({ title, children }) => (
-//     <div style={{ marginTop: 18 }}>
-//       <div style={{
-//         fontFamily: SANS, fontSize: 12, color: '#8B96A3', fontWeight: 700,
-//         letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 4,
-//       }}>
-//         {title}
-//       </div>
-//       {children}
-//     </div>
-//   );
-
-//   const Fact = ({ label, value }) => (
-//     <div style={{ minWidth: 0 }}>
-//       <div style={{
-//         fontFamily: SANS, fontSize: 10, letterSpacing: '0.12em',
-//         textTransform: 'uppercase', color: '#6F7A87', marginBottom: 3,
-//       }}>
-//         {label}
-//       </div>
-//       <div style={{
-//         fontFamily: MONO, fontSize: 13, color: '#EFEAE0', wordBreak: 'break-word',
-//       }}>
-//         {value || '—'}
-//       </div>
-//     </div>
-//   );
-
-//   const milestones = [
-//     ['Booking', q.bookingDate],
-//     ['Down payment', q.downPaymentDate],
-//     ['Sale deed', q.saleDeederDate],
-//   ];
-
-//   const btn = {
-//     padding: '13px 20px', borderRadius: 8, fontFamily: SANS, fontSize: 14,
-//     letterSpacing: '0.08em', textTransform: 'uppercase', cursor: 'pointer',
-//     touchAction: 'manipulation',
-//   };
-
-//   return (
-//     <div
-//       onClick={onClose}
-//       role="presentation"
-//       style={{
-//         position: 'fixed', inset: 0, background: 'rgba(8,11,15,0.78)',
-//         display: 'flex', alignItems: 'center', justifyContent: 'center',
-//         padding: 16, zIndex: 40,
-//       }}
-//     >
-//       <motion.div
-//         onClick={(e) => e.stopPropagation()}
-//         role="dialog"
-//         aria-label={`Quotation for ${q.customerName}`}
-//         initial={{ opacity: 0, y: 18 }}
-//         animate={{ opacity: 1, y: 0 }}
-//         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-//         style={{
-//           width: '100%', maxWidth: 560, background: PANEL, border: `1px solid ${HAIR}`,
-//           borderRadius: 14, padding: 20, maxHeight: '90vh', overflowY: 'auto',
-//           WebkitOverflowScrolling: 'touch', boxSizing: 'border-box',
-//         }}
-//       >
-//         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-//           <div style={{ minWidth: 0, flex: 1 }}>
-//             <div style={{
-//               fontFamily: SANS, fontSize: 10, letterSpacing: '0.16em',
-//               textTransform: 'uppercase', color: '#6F7A87',
-//             }}>
-//               Quotation{q.id ? ` · ${q.id.slice(0, 8).toUpperCase()}` : ''}
-//             </div>
-//             <div style={{
-//               fontFamily: SANS, fontSize: 24, color: ACCENT, fontWeight: 700,
-//               letterSpacing: '0.02em', marginTop: 2, wordBreak: 'break-word',
-//             }}>
-//               {q.customerName || 'Unnamed customer'}
-//             </div>
-//             <div style={{ fontFamily: MONO, fontSize: 12, color: '#8B96A3', marginTop: 4 }}>
-//               {q.projectName} · Plot {q.plotNumber} · {shortDate.format(q.quotationDate)}
-//             </div>
-//           </div>
-//           <button
-//             type="button" onClick={onClose} aria-label="Close"
-//             style={{
-//               background: 'none', border: 'none', color: '#8B96A3',
-//               fontSize: 22, lineHeight: 1, cursor: 'pointer', padding: 4,
-//             }}
-//           >
-//             ×
-//           </button>
-//         </div>
-
-//         <Section title="Details">
-//           <div style={{
-//             display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-//             gap: 12, padding: '12px 14px', background: '#0D1117',
-//             border: `1px solid ${HAIR}`, borderRadius: 10,
-//           }}>
-//             <Fact label="Mobile" value={q.mobileNumber} />
-//             <Fact label="Plot size" value={`${plain.format(q.plotSize)} sq ft`} />
-//             <Fact label="Rate" value={`${inr.format(q.ratePerSqFt)}/sq ft`} />
-//             <Fact label="Prepared by" value={q.createdByName} />
-//             {q.address && <Fact label="Address" value={q.address} />}
-//           </div>
-//         </Section>
-
-//         <Section title="Plot amount">
-//           <Row label="Total plot amount" value={q.totalPlotAmount} strong />
-//           <Row label={`Down payment (${q.downPaymentOption || '20%'})`} value={q.downPayment} auto />
-//           <Row label="Booking" value={q.bookingAmount} />
-//           <Row label="Remaining" value={q.loanAmount} auto />
-//         </Section>
-
-//         <Section title="Payment milestones">
-//           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-//             {milestones.map(([label, date]) => (
-//               <span
-//                 key={label}
-//                 style={{
-//                   flex: '1 1 140px', padding: '9px 11px', borderRadius: 9,
-//                   border: `1px solid ${date ? 'rgba(224,177,92,0.4)' : HAIR}`,
-//                   background: date ? 'rgba(224,177,92,0.08)' : 'transparent',
-//                 }}
-//               >
-//                 <span style={{
-//                   display: 'block', fontFamily: SANS, fontSize: 10,
-//                   letterSpacing: '0.12em', textTransform: 'uppercase',
-//                   color: date ? AMBER : '#6F7A87', marginBottom: 3,
-//                 }}>
-//                   {label}
-//                 </span>
-//                 <span style={{
-//                   fontFamily: MONO, fontSize: 12,
-//                   color: date ? '#EFEAE0' : '#5C666F',
-//                 }}>
-//                   {date ? shortDate.format(date) : 'Not set'}
-//                 </span>
-//               </span>
-//             ))}
-//           </div>
-//         </Section>
-
-//         <Section title="Stamp duty & registration">
-//           <Row label={`Stamp duty (${Math.round(q.stampDutyPercent)}%)`} value={q.stampDutyAmount} />
-//           <Row label="Registration" value={q.registrationAmount} />
-//           <Row label="Sub total" value={stampReg} strong />
-//         </Section>
-
-//         <Section title="Administrative charges">
-//           <Row label="Mutation & 7/12" value={q.mutation} />
-//           <Row label="Maintenance (3 years)" value={q.societyCharges} />
-//           <Row label="Admin total" value={q.adminTotal} strong />
-//         </Section>
-
-//         <div style={{
-//           display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
-//           gap: 12, padding: '14px 16px', marginTop: 18,
-//           background: '#0D1117', border: `1px solid ${HAIR}`, borderRadius: 10,
-//         }}>
-//           <span style={{
-//             fontFamily: SANS, fontSize: 12, letterSpacing: '0.12em',
-//             textTransform: 'uppercase', color: '#8B96A3',
-//           }}>
-//             Final total
-//           </span>
-//           <span style={{ fontFamily: MONO, fontSize: 22, fontWeight: 700, color: GREEN }}>
-//             {inr.format(q.finalTotalAmount)}
-//           </span>
-//         </div>
-
-//         {err && (
-//           <div style={{ fontFamily: MONO, fontSize: 12, color: '#E68A72', marginTop: 12 }}>
-//             {err}
-//           </div>
-//         )}
-
-//         <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
-//           <button
-//             type="button" onClick={print}
-//             style={{
-//               ...btn, flex: '1 1 170px', border: 'none',
-//               background: ACCENT, color: '#141820', fontWeight: 700, letterSpacing: '0.1em',
-//             }}
-//           >
-//             Print / PDF
-//           </button>
-//           <button
-//             type="button" onClick={preview}
-//             style={{
-//               ...btn, flex: '0 1 130px', background: 'transparent',
-//               border: `1px solid ${HAIR}`, color: '#B7C0CA',
-//             }}
-//           >
-//             Preview
-//           </button>
-//           {/* <button
-//             type="button" onClick={share}
-//             style={{
-//               ...btn, flex: '0 1 120px', background: 'transparent',
-//               border: `1px solid ${GREEN}`, color: GREEN,
-//             }}
-//           >
-//             Share
-//           </button> */}
-//           {onEdit && (
-//             <button
-//               type="button" onClick={() => onEdit(q)}
-//               style={{
-//                 ...btn, flex: '0 1 110px', background: 'transparent',
-//                 border: `1px solid ${HAIR}`, color: '#B7C0CA',
-//               }}
-//             >
-//               Edit
-//             </button>
-//           )}
-//           {isAdmin && q.id && (
-//             <button
-//               type="button"
-//               onClick={confirmDelete ? remove : () => setConfirmDelete(true)}
-//               disabled={busy}
-//               style={{
-//                 ...btn, flex: '0 1 130px', background: 'transparent',
-//                 border: '1px solid rgba(230,138,114,0.5)', color: '#E68A72',
-//               }}
-//             >
-//               {busy ? 'Deleting…' : confirmDelete ? 'Confirm delete' : 'Delete'}
-//             </button>
-//           )}
-//         </div>
-//       </motion.div>
-//     </div>
-//   );
-// }
-
-
-
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 
@@ -335,6 +5,7 @@ import { inr, plain, shortDate } from './HomeParts';
 import { ACCENT, HAIR, MONO, PANEL, SANS } from '../theme/tokens';
 import { printQuotation, previewQuotation } from '../lib/quotationHtml';
 import { deleteQuotation } from '../services/Quotationservice';
+import useQuotationPdf from '../hooks/useQuotationPdf';
 
 /**
  * The saved quotation, shown in the same order as the printed Oasis 38
@@ -399,18 +70,35 @@ export default function QuotationDetail({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const pdf = useQuotationPdf();
 
-  const dsc = q.dsc || 0;
-  const stampReg = (q.stampDutyAmount || 0) + (q.registrationAmount || 0) + dsc;
+  const num = (v) => Number(v) || 0;
+  const dsc = num(q.dsc);
+  const stampReg = num(q.stampDutyAmount) + num(q.registrationAmount) + dsc;
+
+  /* Down payment % as the modal saves it; older records only have
+     downPaymentOption ("20%"), and the oldest neither. */
+  const pctRaw = parseFloat(String(q.downPaymentPercent ?? q.downPaymentOption ?? '').replace('%', ''));
+  const downPct = Number.isFinite(pctRaw) ? pctRaw : null;
+  const downLabel = downPct !== null ? `Down payment (${downPct}%)` : 'Down payment';
+
+  /* Dates may come back as a Firestore Timestamp, an ISO string or a Date. */
+  const asDate = (v) => {
+    if (!v) return null;
+    const d = typeof v?.toDate === 'function' ? v.toDate() : new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const qDate = asDate(q.quotationDate);
+  const printable = { ...q, quotationDate: qDate || q.quotationDate };
 
   const print = async () => {
-    if (!(await printQuotation(q))) {
+    if (!(await printQuotation(printable))) {
       setErr('The print window was blocked. Allow pop-ups for this site.');
     }
   };
 
   const preview = async () => {
-    if (!(await previewQuotation(q))) {
+    if (!(await previewQuotation(printable))) {
       setErr('The preview window was blocked. Allow pop-ups for this site.');
     }
   };
@@ -472,7 +160,7 @@ export default function QuotationDetail({
               {q.customerName || 'Unnamed customer'}
             </div>
             <div style={{ fontFamily: MONO, fontSize: 12, color: '#8B96A3', marginTop: 4 }}>
-              {q.projectName} · Plot {q.plotNumber} · {shortDate.format(q.quotationDate)}
+              {q.projectName || '—'} · Plot {q.plotNumber || '—'}{qDate ? ` · ${shortDate.format(qDate)}` : ''}
             </div>
           </div>
           <button
@@ -493,9 +181,14 @@ export default function QuotationDetail({
             border: `1px solid ${HAIR}`, borderRadius: 10,
           }}>
             <Fact label="Mobile" value={q.mobileNumber} />
+            <Fact label="Email" value={q.email} />
             <Fact label="Address" value={q.address} />
-            <Fact label="Plot size" value={`${plain.format(q.plotSize)} sq ft`} />
-            <Fact label="Rate" value={`${inr.format(q.ratePerSqFt)} / sq ft`} />
+            <Fact label="Project" value={q.projectName} />
+            <Fact label="Plot no." value={q.plotNumber} />
+            <Fact label="Plot size" value={`${plain.format(num(q.plotSize))} sq ft`} />
+            <Fact label="Dimensions" value={q.plotDimensions} />
+            <Fact label="Facing" value={q.plotFacing} />
+            <Fact label="Rate" value={`${inr.format(num(q.ratePerSqFt))} / sq ft`} />
             <Fact label="Prepared by" value={q.createdByName} />
           </div>
         </Section>
@@ -503,7 +196,7 @@ export default function QuotationDetail({
         <Section title="1. Plot amount">
           <Row label="Total plot amount" value={q.totalPlotAmount} strong />
           <Row label="Booking amount" value={q.bookingAmount} />
-          <Row label="Down payment" value={q.downPayment} colour={GREEN} />
+          <Row label={downLabel} value={q.downPayment} colour={GREEN} />
           <Row label="Loan amount" value={q.loanAmount} colour={GREEN} />
         </Section>
 
@@ -530,7 +223,7 @@ export default function QuotationDetail({
         <Section title="Loan breakdown" colour={ORANGE}>
           <Row label="Total plot amount" value={q.totalPlotAmount} />
           <Row label="− Booking amount" value={q.bookingAmount} />
-          <Row label="− Down payment" value={q.downPayment} />
+          <Row label={`− ${downLabel}`} value={q.downPayment} />
           <Row label="= Loan amount" value={q.loanAmount} strong colour={ORANGE} />
         </Section>
 
@@ -555,8 +248,42 @@ export default function QuotationDetail({
             {err}
           </div>
         )}
+        {pdf.note && (
+          <div role="status" style={{ fontFamily: MONO, fontSize: 12, color: '#B7C0CA', marginTop: 12 }}>
+            {pdf.note}
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => pdf.whatsapp(printable)}
+            disabled={!!pdf.busy}
+            style={{
+              ...btn, flex: '1 1 200px', border: 'none',
+              background: '#25D366', color: '#08321A', fontWeight: 700,
+              opacity: pdf.busy && pdf.busy !== 'whatsapp' ? 0.6 : 1,
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 7 }}><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>
+            {pdf.busy === 'whatsapp' ? 'Preparing PDF…' : 'Send on WhatsApp'}
+          </button>
+          <button
+            type="button"
+            onClick={() => pdf.download(printable)}
+            disabled={!!pdf.busy}
+            style={{
+              ...btn, flex: '1 1 170px', background: 'transparent',
+              border: `1px solid ${ACCENT}`, color: ACCENT, fontWeight: 700,
+              opacity: pdf.busy && pdf.busy !== 'download' ? 0.6 : 1,
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 7 }}><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+            {pdf.busy === 'download' ? 'Creating PDF…' : 'Download PDF'}
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
           <button
             type="button" onClick={print}
             style={{
