@@ -45,7 +45,7 @@ const SURROUND = {
   /* Trim edges, as a share of the picture size. The bottom is cut along
      a sloped line (bottomLeft → bottomRight) just above the highway kerb,
      so the whole highway is removed; trees, village and garden stay. */
-  crop: { top: 0.116, left: 0.1095, right: 0, bottomLeft: 0.6705, bottomRight: 0.715 },
+  crop: { top: 0.147, left: 0.1335, right: 0.05, bottomLeft: 0.6705, bottomRight: 0.715 },
   kerb: 1.2,
   adjust: false,  // ← set true to open the measuring panel again
 };
