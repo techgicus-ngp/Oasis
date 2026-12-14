@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { openShareLink, tokenFor } from "../lib/shareLinks";
+import PlotLoader from "./PlotLoader";
 
 /* ── SHARE GATE ──────────────────────────────────────────────────────
    Wrap the SHARED map route with this. It checks the link's token,
@@ -76,7 +77,7 @@ export default function ShareGate({ mapId, children }) {
   }, [gate]);
 
   if (gate.state === "loading") {
-    return <Screen title="Opening layout…" text="Checking your link." />;
+    return <PlotLoader title="Opening layout" text="Checking your link" />;
   }
   if (gate.state === "expired") {
     return (

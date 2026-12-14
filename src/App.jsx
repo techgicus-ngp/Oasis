@@ -1,4 +1,3 @@
-
 import React, {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
@@ -13,6 +12,7 @@ import { usePlotFilters } from './hooks/usePlotFilters';
 import { saveQuotation } from './firebase/quotationsRepo';
 import { MAP_ID } from './config/site';
 import { ACCENT, BODY, CANVAS, HAIR, MONO, MUTED, SANS } from './theme/tokens';
+import PlotLoader from './components/PlotLoader';
 
 /* Matches DetailPanel's own SHEET_BP: below this it renders as a
    bottom sheet, above it as a right-hand rail. Space is reserved on
@@ -219,7 +219,7 @@ export default function App() {
           </div>
         )}
 
-        {loading && <Curtain>Reading map…</Curtain>}
+        {loading && <PlotLoader title="Loading layout" text="Marking out the plots" />}
 
         {!loading && !layout && (
           <Curtain tone="#E0A33C">

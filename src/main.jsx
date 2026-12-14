@@ -7,6 +7,12 @@ import { ToastProvider } from './components/Toast';
 
 import RequireAuth from './auth/RequireAuth';
 
+/* The share gate and its loader are small and load with the app, so a
+   customer's link goes straight into one continuous plot animation
+   instead of a spinner, then the loader, then a spinner again. */
+import ShareGate from './components/ShareGate';
+import PlotLoader from './components/PlotLoader';
+
 /* Each page is loaded only when it is opened, so the login screen and the
    home page don't wait for the map, the PDF tools and the forms. On a
    phone this cuts the first load several times over. */
@@ -20,7 +26,6 @@ const QuotationFormPage = lazy(() => import('./pages/Quotationformpage'));
 const SiteVisitsPage = lazy(() => import('./pages/Sitevisitspage'));
 const SiteVisitPage = lazy(() => import('./pages/Sitevisitpage'));
 const SiteVisitFormPage = lazy(() => import('./pages/Sitevisitformpage'));
-const ShareGate = lazy(() => import('./components/ShareGate'));
 
 /* Shown for the split second a page is loading. */
 function PageLoading() {
@@ -57,7 +62,9 @@ function SharedMap() {
   const { mapId } = useParams();
   return (
     <ShareGate mapId={mapId}>
-      <PlanPage share />
+      <Suspense fallback={<PlotLoader title="Loading layout" text="Marking out the plots" />}>
+        <PlanPage share />
+      </Suspense>
     </ShareGate>
   );
 }

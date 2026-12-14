@@ -16,6 +16,7 @@ import { useAuth } from '../context/Authcontext';
 import { SHARE_ROOT } from '../lib/share';
 import { readCategory } from '../config/plotCategories';            // NEW
 import { ACCENT, BODY, CANVAS, HAIR, MONO, MUTED, SANS } from '../theme/tokens';
+import PlotLoader from '../components/PlotLoader';
 
 /* Same two anchors PlanMap and DetailPanel already use (NARROW_PX /
    TABLET_PX in PlanMap, SHEET_BP in DetailPanel) — kept in sync by hand
@@ -314,7 +315,7 @@ export default function PlanPage({ share = false }) {
           </div>
         )}
 
-        {loading && <Curtain>Reading map...</Curtain>}
+        {loading && <PlotLoader title="Loading layout" text="Marking out the plots" />}
 
         {!loading && !layout && (
           <Curtain tone="#E0A33C">
