@@ -169,4 +169,11 @@ export function watchEmployees(onChange, onError) {
     (snap) => onChange(snap.docs.map((d) => userFromDoc(d.data(), d.id))),
     onError,
   );
+}/** The signed-in user's uid from the saved session, or null. */
+export function sessionUid() {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY))?.uid || null;
+  } catch {
+    return null;
+  }
 }

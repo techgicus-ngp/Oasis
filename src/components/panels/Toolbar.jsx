@@ -139,8 +139,10 @@ const CSS = `
 }
 `;
 
-export default function MapHeader({ onBack, projectName }) {
+export default function MapHeader({ onBack, projectName,status, setStatus, }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+   const isShare = pathname.startsWith('/share/');
   const mapId = useMapId();
   const back = onBack || (() => navigate('/'));
   const [loadedName, setLoadedName] = useState('');
@@ -179,9 +181,11 @@ export default function MapHeader({ onBack, projectName }) {
     <>
       <style>{CSS}</style>
       <div className="omh">
-        <button type="button" className="omh-back" onClick={back} aria-label="Back">
-          ‹
-        </button>
+        {!isShare && (
+          <button type="button" className="omh-back" onClick={back} aria-label="Back">
+            ‹
+          </button>
+        )}
 
         <div className="omh-brand">
           <img src={logo} alt="Oasis Group" className="omh-logo" />

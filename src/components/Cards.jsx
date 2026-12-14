@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import LOGO_SRC from "../assets/banner.webp";
 import Hanuman from "../assets/premier.jpeg";
 import vastu from "../assets/madhav.jpeg";
-import { shareTextNative } from "../lib/fileShare";
+import { shareMap } from "../lib/share";
 /* ---------------------------------------------------------------
    Default / fallback crest
    Used whenever a project has no matching entry in PROJECT_IMAGES
@@ -164,54 +164,8 @@ export function QuotationCard({ quotation: q, index, onOpen }) {
    back to map.projectName, then the default crest). Falls back to
    a plain glyph if the resolved image fails to decode.
 ================================================================= */
-/* ---------------------------------------------------------------
-   Share helpers (frontend only)
------------------------------------------------------------------- */
-function buildShareUrl(mapId) {
-  return `${window.location.origin}/share/maps/${encodeURIComponent(mapId)}`;
-}
-
-async function copyText(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* fall through to legacy copy */
-  }
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.cssText = "position:fixed;opacity:0";
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(ta);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-/** Native share sheet if available, otherwise copy to clipboard. */
-async function shareMapLink(map) {
-  const url = buildShareUrl(map.id);
-  const title = map.name || "Layout map";
-
-  // the Android app: its own share sheet (a WebView has none)
-  if (shareTextNative(`${title} – layout map\n${url}`, { title })) return "shared";
-
-  if (navigator.share) {
-    try {
-      await navigator.share({ title, text: `${title} – layout map`, url });
-      return "shared";
-    } catch (err) {
-      if (err?.name === "AbortError") return "cancelled";
-    }
-  }
-  return (await copyText(url)) ? "copied" : "failed";
-}
+/* Sharing lives in lib/share.js: every press makes a fresh link that
+   works for 24 h from its first open (/share/maps/:id?k=<token>). */
 
 /* =================================================================
    MapCard
@@ -223,7 +177,7 @@ async function shareMapLink(map) {
 export function MapCard({ map, index, onOpen }) {
   const [pressed, setPressed] = useState(false);
   const [broken, setBroken] = useState(false);
-  const [shareState, setShareState] = useState("idle"); // idle | copied | failed
+  const [shareState, setShareState] = useState("idle"); // idle | busy | failed
 
   const open = onOpen || (() => {});
   const crestSrc = getProjectImage(
@@ -235,18 +189,22 @@ export function MapCard({ map, index, onOpen }) {
   );
 
   const shareLabel =
-    shareState === "copied"
-      ? "Link copied"
+    shareState === "busy"
+      ? "Creating link…"
       : shareState === "failed"
-        ? "Copy failed"
-        : "Share layout link";
+        ? "Couldn't create link"
+        : "Share layout link (valid 24 hours)";
 
   const handleShare = async (e) => {
     e.stopPropagation();
-    const result = await shareMapLink(map);
-    if (result === "copied" || result === "failed") {
-      setShareState(result);
+    if (shareState === "busy") return; // one link per tap
+    setShareState("busy");
+    const result = await shareMap(map); // creates a fresh 24 h link
+    if (result === "failed") {
+      setShareState("failed");
       setTimeout(() => setShareState("idle"), 2000);
+    } else {
+      setShareState("idle");
     }
   };
 
@@ -672,10 +630,9 @@ export default function ProsperaCardsPreview() {
           color: #fff;
         }
         .mcard-share-icon:active { transform: scale(0.92); }
-        .mcard-share-icon.is-copied {
-          background: #3f7d4e;
-          border-color: #3f7d4e;
-          color: #eaf5ec;
+        .mcard-share-icon.is-busy {
+          opacity: 0.6;
+          cursor: progress;
         }
         .mcard-share-icon.is-failed {
           background: #b3402f;

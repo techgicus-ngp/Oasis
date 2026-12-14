@@ -255,6 +255,10 @@ export default function PlanPage({ share = false }) {
       <Toolbar
         filters={filters}
         layout={layout}
+         status={status}
+          /* Shared link is read-only: the plan, the plot sizes and the
+             sold/available colours are the point, editing them is not. */
+          setStatus={share ? null : setStatus}
         showNumbers={showNumbers}
         setShowNumbers={setShowNumbers}
         showStatus={showStatus}

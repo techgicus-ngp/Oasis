@@ -1,6 +1,6 @@
 import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 
 import { AuthProvider } from './context/Authcontext';
 import { ToastProvider } from './components/Toast';
@@ -20,6 +20,7 @@ const QuotationFormPage = lazy(() => import('./pages/Quotationformpage'));
 const SiteVisitsPage = lazy(() => import('./pages/Sitevisitspage'));
 const SiteVisitPage = lazy(() => import('./pages/Sitevisitpage'));
 const SiteVisitFormPage = lazy(() => import('./pages/Sitevisitformpage'));
+const ShareGate = lazy(() => import('./components/ShareGate'));
 
 /* Shown for the split second a page is loading. */
 function PageLoading() {
@@ -45,6 +46,23 @@ function PageLoading() {
 }
 
 /**
+ * The public share link: /share/maps/:mapId?k=<token>
+ *
+ * ShareGate checks the token first (valid 24 h from the first open) and
+ * only then renders the map. An expired or broken link never downloads
+ * the map code at all. Staff use /maps/:mapId, which is not gated, so
+ * their own links never expire.
+ */
+function SharedMap() {
+  const { mapId } = useParams();
+  return (
+    <ShareGate mapId={mapId}>
+      <PlanPage share />
+    </ShareGate>
+  );
+}
+
+/**
  * A quotation gets its own URL rather than living in component state.
  *
  * The reason is the job: a salesman has one open, the customer asks a
@@ -64,26 +82,26 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <AuthProvider>
         <ToastProvider>
           <Suspense fallback={<PageLoading />}>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterEmployeePage />} />
-            <Route path="/share/maps/:mapId/*" element={<PlanPage share />} />
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterEmployeePage />} />
+              <Route path="/share/maps/:mapId/*" element={<SharedMap />} />
 
-            <Route path="/" element={<RequireAuth><EmployeeHome /></RequireAuth>} />
+              <Route path="/" element={<RequireAuth><EmployeeHome /></RequireAuth>} />
 
-            <Route path="/quotations" element={<RequireAuth><QuotationsListPage /></RequireAuth>} />
-            <Route path="/quotations/new" element={<RequireAuth><QuotationFormPage /></RequireAuth>} />
-            <Route path="/quotations/:id" element={<RequireAuth><QuotationPage /></RequireAuth>} />
-            <Route path="/quotations/:id/edit" element={<RequireAuth><QuotationFormPage /></RequireAuth>} />
+              <Route path="/quotations" element={<RequireAuth><QuotationsListPage /></RequireAuth>} />
+              <Route path="/quotations/new" element={<RequireAuth><QuotationFormPage /></RequireAuth>} />
+              <Route path="/quotations/:id" element={<RequireAuth><QuotationPage /></RequireAuth>} />
+              <Route path="/quotations/:id/edit" element={<RequireAuth><QuotationFormPage /></RequireAuth>} />
 
-            <Route path="/sitevisits" element={<RequireAuth><SiteVisitsPage /></RequireAuth>} />
-            <Route path="/sitevisits/new" element={<RequireAuth><SiteVisitFormPage /></RequireAuth>} />
-            <Route path="/sitevisits/:id" element={<RequireAuth><SiteVisitPage /></RequireAuth>} />
+              <Route path="/sitevisits" element={<RequireAuth><SiteVisitsPage /></RequireAuth>} />
+              <Route path="/sitevisits/new" element={<RequireAuth><SiteVisitFormPage /></RequireAuth>} />
+              <Route path="/sitevisits/:id" element={<RequireAuth><SiteVisitPage /></RequireAuth>} />
 
-            <Route path="/maps/:mapId/*" element={<RequireAuth><PlanPage /></RequireAuth>} />
+              <Route path="/maps/:mapId/*" element={<RequireAuth><PlanPage /></RequireAuth>} />
 
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
+              <Route path="*" element={<Navigate to="/login" replace />} />
+            </Routes>
           </Suspense>
         </ToastProvider>
       </AuthProvider>
