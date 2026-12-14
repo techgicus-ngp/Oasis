@@ -2,7 +2,7 @@
 import { collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 /* CHANGE this path to wherever your app exports its Firebase `db` / `auth`. */
 import { db} from '../firebase/config';
-import { sessionUid } from '../services/authService';
+import { sessionUid } from '../services/Authservice';
 import { openExternal, shareTextNative } from './fileShare';
 //
 // One place that knows what a shareable map URL looks like. The card
