@@ -2,7 +2,7 @@ import React, {
   useEffect, useId, useMemo, useRef, useState,
 } from 'react';
 import Eyebrow from '../ui/Eyebrow';
-import { SQFT, inr } from '../../lib/units';
+import { inr } from '../../lib/units';
 import { ACCENT, HAIR, MONO, PANEL, SANS } from '../../theme/tokens';
 import {
   derive, emptyForm, toDoc, toForm, userUid, serializeDates,
@@ -34,7 +34,7 @@ const FACING_OPTIONS = [
 
 /* Email, facing and dimensions are plain text fields. They are merged in
    here rather than in lib/Quote so toForm/toDoc don't drop them. */
-const EXTRA_FIELDS = ['email', 'plotFacing', 'plotDimensions', 'downPaymentPercent'];
+const EXTRA_FIELDS = ['email', 'plotFacing', 'plotDimensions', 'downPaymentPercent', 'plotSizeSqm'];
 
 const DEFAULT_DOWN_PCT = 20;
 
@@ -50,6 +50,21 @@ const withExtras = (data, src) => EXTRA_FIELDS.reduce(
 );
 
 const clean = (v) => (v === undefined || v === null ? '' : String(v).trim());
+
+/* AREA (ft²) exactly as the admin saved it on the plot doc — the same
+   value DetailPanel shows. No conversion from m². */
+const SQFT_KEY = /(sq_?ft|ft2|ft²|sqfeet|square_?feet|areaft)/i;
+const SQM_KEY = /(sq_?m(?!i)|m2|m²|sqmeter|areasqm|aream2)/i;
+
+const readStored = (doc, re) => {
+  if (!doc || typeof doc !== 'object') return null;
+  for (const key of Object.keys(doc)) {
+    if (!re.test(key)) continue;
+    const n = Number(String(doc[key] ?? '').replace(/[^0-9.]/g, ''));
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+};
 
 /* Same source DetailPanel uses: the plot's Firestore record on plot.doc,
    filled in by the Flutter app. */
@@ -208,7 +223,10 @@ function DateField({
 export default function QuotationModal({
   plot, user, existing, map, projectName = '', onClose, onSaved,
 }) {
-  const areaSqft = plot ? plot.area * SQFT : 0;
+  const areaSqft = plot ? (readStored(plot.doc, SQFT_KEY) ?? 0) : 0;
+  const areaSqm = plot
+    ? (readStored(plot.doc, SQM_KEY) ?? (Number(plot.area) > 0 ? Number(plot.area) : 0))
+    : 0;
   const project = mapNameOf(map) || clean(projectName) || clean(existing?.projectName);
 
   const [f, setF] = useState(() => {
@@ -218,6 +236,9 @@ export default function QuotationModal({
     return {
       ...base,
       email: existing?.email ?? base.email ?? '',
+      plotSizeSqm: plot
+        ? (areaSqm ? areaSqm.toFixed(2) : '')
+        : String(existing?.plotSizeSqm ?? ''),
       plotFacing: plotFacingOf(plot) || existing?.plotFacing || base.plotFacing || '',
       plotDimensions: plotDimensionsOf(plot) || existing?.plotDimensions || base.plotDimensions || '',
       // 20% unless a saved quotation already has its own percentage.
@@ -468,8 +489,11 @@ export default function QuotationModal({
         <div className="qm-title">
           PLOT {f.plotNumber || '—'}
           {f.plotSize
-  ? ` · ${Number(f.plotSize).toLocaleString('en-IN', { maximumFractionDigits: 2 })} SQ FT`
-  : ''}
+            ? ` · ${Number(f.plotSize).toLocaleString('en-IN', { maximumFractionDigits: 2 })} SQ FT`
+            : ''}
+          {f.plotSizeSqm
+            ? ` · ${Number(f.plotSizeSqm).toLocaleString('en-IN', { maximumFractionDigits: 2 })} SQ M`
+            : ''}
         </div>
 
         <div className="qm-total">
@@ -538,6 +562,15 @@ export default function QuotationModal({
               name="plotSize"
               value={f.plotSize}
               onChange={set('plotSize')}
+              type="number"
+              mode="decimal"
+              readOnly={!!plot}
+            />
+            <Field
+              label="Plot size (sq m)"
+              name="plotSizeSqm"
+              value={f.plotSizeSqm}
+              onChange={set('plotSizeSqm')}
               type="number"
               mode="decimal"
               readOnly={!!plot}

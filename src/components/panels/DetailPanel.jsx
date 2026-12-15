@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { SQFT } from '../../lib/units';
 import { straightSides } from '../../lib/geometry';
 import { STATUS, STATUS_KEYS } from '../../theme/status';
 import { MONO, SANS } from '../../theme/tokens';
@@ -84,6 +83,27 @@ const findPrice = (p) => {
   }
   return null;
 };
+
+/* AREA — exactly as the admin saved it on the plot doc. No conversion:
+   if the admin edits Area (m²) that is what shows here, and the same for
+   Area (ft²). A field the admin left blank is simply not shown. */
+const SQFT_KEY = /(sq_?ft|ft2|ft²|sqfeet|square_?feet|areaft)/i;
+const SQM_KEY = /(sq_?m(?!i)|m2|m²|sqmeter|areasqm|aream2)/i;
+
+const readStored = (doc, re) => {
+  if (!doc || typeof doc !== 'object') return null;
+  for (const key of Object.keys(doc)) {
+    if (!re.test(key)) continue;
+    const n = Number(String(doc[key] ?? '').replace(/[^0-9.]/g, ''));
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+};
+
+const fmtArea = (v) => v.toLocaleString('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 export default function DetailPanel({
   plot, status, setStatus, onClose, onQuote, latLng, onReserve,
@@ -173,12 +193,11 @@ export default function DetailPanel({
   const stMeta = STATUS[st];
 
   const doc = plot.doc || {};
-  const sqm = plot.area;
-const sqft = plot.area * SQFT;
-const fmtArea = (v) => v.toLocaleString('en-IN', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+
+  /* Straight from the admin's record — no conversion. */
+  const sqm = readStored(doc, SQM_KEY)      // admin's Area (m²)
+    ?? (Number(plot.area) > 0 ? Number(plot.area) : null);
+  const sqft = readStored(doc, SQFT_KEY);   // admin's Area (ft²)
 
   /* The plot's price, from the Firestore doc. Null when blank or 0, so
      the block simply doesn't draw. */
@@ -186,19 +205,12 @@ const fmtArea = (v) => v.toLocaleString('en-IN', {
     ? null
     : formatPrice(findPrice(plot));
 
-  /* TEMP: shows what the panel actually receives. Delete once the
-     price appears. */
-  if (typeof console !== 'undefined') {
-    // eslint-disable-next-line no-console
-    // console.log('plot', plot, 'doc keys', Object.keys(doc), 'price =', findPrice(plot));
-  }
-
   const figures = [
-  { label: 'Area', value: fmtArea(sqft), unit: 'sq ft' },
-  { label: 'Area', value: fmtArea(sqm), unit: 'm²' },
-  { label: 'Frontage', value: sides[sides.length - 1].toFixed(2), unit: 'm' },
-  { label: 'Perimeter', value: plot.sides.reduce((s, v) => s + v, 0).toFixed(2), unit: 'm' },
-];
+    sqft != null && { label: 'Area', value: fmtArea(sqft), unit: 'sq ft' },
+    sqm != null && { label: 'Area', value: fmtArea(sqm), unit: 'm²' },
+    { label: 'Frontage', value: sides[sides.length - 1].toFixed(2), unit: 'm' },
+    { label: 'Perimeter', value: plot.sides.reduce((s, v) => s + v, 0).toFixed(2), unit: 'm' },
+  ].filter(Boolean);
 
   /* Whatever the Flutter app has filled in. Blank fields stay off the
      panel rather than showing an empty row. */
@@ -591,11 +603,26 @@ const fmtArea = (v) => v.toLocaleString('en-IN', {
             </span>
           </div>
 
-          <span className="pp-sep" />
-          <span className="pp-mini">
-  {fmtArea(sqft)}
-  <em> sq ft</em>
-</span>
+          {(sqft != null || sqm != null) && (
+            <>
+              <span className="pp-sep" />
+              <span className="pp-mini">
+                {sqft != null && (
+                  <>
+                    {fmtArea(sqft)}
+                    <em> sq ft</em>
+                  </>
+                )}
+                {sqft != null && sqm != null && <em> · </em>}
+                {sqm != null && (
+                  <>
+                    {fmtArea(sqm)}
+                    <em> m²</em>
+                  </>
+                )}
+              </span>
+            </>
+          )}
 
           {showQuick && (
             <div className="pp-quick">
