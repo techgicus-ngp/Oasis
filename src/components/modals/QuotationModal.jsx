@@ -1,7 +1,6 @@
 import React, {
   useEffect, useId, useMemo, useRef, useState,
 } from 'react';
-import { getAuth } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import Eyebrow from '../ui/Eyebrow';
 import { inr } from '../../lib/units';
@@ -383,9 +382,6 @@ export default function QuotationModal({
   const release = (flag) => () => setF((s) => ({ ...s, [flag]: false }));
 
   const save = async () => {
-     console.log('user prop:', user);
-    console.log('firebase auth uid:', getAuth().currentUser?.uid);
-    console.log('localStorage:', { ...localStorage });
     if (!(f.customerName || '').trim() || !(f.mobileNumber || '').trim()) {
       setErr('Customer name and mobile number are required.');
       return;
@@ -396,7 +392,7 @@ export default function QuotationModal({
     }
     const email = (f.email || '').trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setErr('That email address does not look right.');
+      setErr('Enter a valid email address, or leave the email field empty.');
       return;
     }
     setErr('');
@@ -414,13 +410,6 @@ export default function QuotationModal({
 
     try {
       const payload = serializeDates(data);
-
-      // ── DEBUG: remove after the live problem is found ──────────────
-      console.log('auth uid:', getAuth().currentUser?.uid);
-      console.log('saving as createdByUid:', payload.createdByUid);
-      console.log('payload:', payload);
-      // ───────────────────────────────────────────────────────────────
-
       const id = existing?.id
         ? (await updateQuotation(existing.id, payload), existing.id)
         : await createQuotation(payload);
@@ -428,8 +417,6 @@ export default function QuotationModal({
       if (onSaved) onSaved({ ...data, id });
       setTimeout(() => setSaveState('idle'), 1600);
     } catch (e) {
-      // DEBUG: shows the real Firestore error code in the console
-      console.error('SAVE FAILED:', e?.code, e?.message, e);
       setSaveState('failed');
       setErr(e?.code
         ? `${e.code}: ${e.message}`
@@ -516,14 +503,14 @@ export default function QuotationModal({
         <Section title="Customer details">
           <div className="qm-grid">
             <Field
-              label="Name"
+              label="Name *"
               name="customerName"
               value={f.customerName}
               onChange={set('customerName')}
               autoComplete="name"
             />
             <Field
-              label="Mobile"
+              label="Mobile *"
               name="mobileNumber"
               value={f.mobileNumber}
               onChange={set('mobileNumber')}
@@ -532,7 +519,7 @@ export default function QuotationModal({
               autoComplete="tel"
             />
             <Field
-              label="Email"
+              label="Email (optional)"
               name="email"
               value={f.email}
               onChange={set('email')}
