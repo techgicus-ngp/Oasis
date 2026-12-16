@@ -1,10 +1,7 @@
-
-
-
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import QuotationsList from '../components/QuotationsList';
+import QuotationsList, { isAdminUser } from '../components/QuotationsList';
 import QuotationDetail from '../components/QuotationDetail';
 import { useAuth } from '../context/Authcontext';
 import { userUid } from '../lib/Quote';
@@ -13,21 +10,12 @@ import { ACCENT, CANVAS, HAIR, MONO, SANS } from '../theme/tokens';
 /**
  * /quotations — the index, and the entry point for making a new one.
  *
- * Selection is held here and the detail opens as a modal over the list,
- * rather than routing to /quotations/:id. Both are correct; this one
- * keeps the scroll position and the search term, which matters when
- * someone is working down a list checking figures. /quotations/:id stays
- * as it is, for links pasted into WhatsApp and opened cold.
+ * Admin sees every employee's quotations; an employee sees only their own.
+ * The detail opens as a modal over the list, so the scroll position and
+ * search term are kept.
  *
  * Nothing splices a deleted record out of the list: the list is a live
  * subscription, so Firestore removes it as soon as the delete lands.
- * Doing it by hand here would be a second source of truth that could only
- * ever drift from the first.
- *
- * New quotations start here without a plot. Started from the map instead,
- * QuotationFormPage receives the plot in router state and locks the
- * number and area to the drawing — which is the better path, and the one
- * worth pointing staff at.
  */
 export default function QuotationsPage() {
   const { user } = useAuth();
@@ -38,10 +26,12 @@ export default function QuotationsPage() {
      customer-facing document. */
   const canCreate = user?.role !== 'guest';
 
-  /* Every record on this screen belongs to the person looking at it, so
-     delete is theirs. The prop is named isAdmin by QuotationDetail; what
-     it gates here is ownership. */
+  /* Admin sees every employee's quotations; everyone else sees their own. */
+  const isAdmin = isAdminUser(user);
+
+  /* Delete: an admin can delete any quotation, an employee only their own. */
   const owns = !!selected && selected.createdByUid === userUid(user);
+  const canDelete = isAdmin || owns;
 
   return (
     <div style={{
@@ -58,6 +48,7 @@ export default function QuotationsPage() {
               textTransform: 'uppercase', color: '#6F7A87',
             }}>
               {user?.name || 'Saraswati Infra'}
+              {isAdmin ? ' · Admin' : ''}
             </div>
             <h1 style={{
               fontFamily: SANS, fontSize: 26, fontWeight: 700, color: ACCENT,
@@ -96,13 +87,13 @@ export default function QuotationsPage() {
           </div>
         </div>
 
-        <QuotationsList user={user} onOpen={setSelected} />
+        <QuotationsList user={user} isAdmin={isAdmin} onOpen={setSelected} />
       </div>
 
       {selected && (
         <QuotationDetail
           quotation={selected}
-          isAdmin={owns}
+          isAdmin={canDelete}
           onClose={() => setSelected(null)}
           onEdit={(q) => navigate(`/quotations/${q.id}/edit`)}
           onDeleted={() => setSelected(null)}

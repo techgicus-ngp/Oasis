@@ -1,66 +1,50 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { straightSides } from '../../lib/geometry';
-import { STATUS, STATUS_KEYS } from '../../theme/status';
+import { STATUS } from '../../theme/status';
 import { MONO, SANS } from '../../theme/tokens';
 
-/* The panel is the one light surface in a dark app: it is the piece a
-   customer leans over the phone to read, so it reads like paper — and
-   closer to a property spec sheet than to a stack of cards. Figures sit
-   in one ruled block, the record under it in plain label/value rows,
-   and the only saturated things on the surface are the status rail down
-   the leading edge and the quotation button.
+/* Plot detail panel.
 
-   Structure is header / scroll body / footer. The name, status and the
-   quotation button are the three things a salesman needs at arm's
-   length, so they never scroll away — on a long plot record it is the
-   dimensions and notes that move.
+   LAPTOP (> 1024px): a rail down the right, as before. Collapsed it is
+   the header only.
 
-   On a laptop it is a rail down the right.
+   PHONE / TABLET (<= 1024px): a bottom sheet with two states.
 
-   On a tablet or a phone it DOCKS to a bottom corner instead of
-   spanning the bottom edge. A full-width sheet ate the band of map you
-   put two fingers on to rotate and tilt, and there is no way to rotate
-   around a plot when the panel is sitting on the half of the screen you
-   need to twist. So the resting state is a chip — plot number, status,
-   area, and the two actions that matter as a segmented control — about
-   the height of a button, hard against one corner. Everything else is
-   map, and every gesture lands on map.
+     PEEK      plot number + status, a summary strip (area, price) with a
+               clear "View details" button, and the two actions
+               (Directions, Build quotation) always within thumb reach.
+               It is short, so most of the screen stays map.
 
-   The chip can be flipped to the other corner when the plot ends up
-   underneath it, and it opens into a narrow card in place; the card is
-   still corner-anchored, so most of the screen stays live.
+     EXPANDED  the full record in clean sections — Price, Plot size,
+               Details, Location — scrolling under a fixed header and a
+               fixed action bar.
 
-   Either way the panel measures itself and reports the band it occupies
-   through onReserve, so the map can frame the plot in the space that is
-   actually left rather than behind the panel. Docked and closed it
-   reserves nothing at all — a chip in a corner is not worth pushing a
-   layout around.
+   The panel measures itself and reports the band it covers through
+   onReserve, so the map frames the plot in the space that is left.
 
-   SHARED LINKS: onQuote and setStatus arrive as null when the page is
-   opened from a WhatsApp link. Nothing here asks whether it is a share
-   — it just doesn't draw a control it has no handler for, so the
-   customer gets the plan and the plot record and nothing that writes. */
-const HAIR = 'rgba(20, 24, 32, 0.11)';
+   SHARED LINKS: onQuote and setStatus arrive as null on a WhatsApp link.
+   No handler, no control — the customer gets the record and nothing that
+   writes. */
+
+const HAIR = 'rgba(20, 24, 32, 0.10)';
 const HAIR_SOFT = 'rgba(20, 24, 32, 0.06)';
-const TEXT_MAIN = '#161B24';
-const TEXT_MUTED = '#6B7280';
+const TEXT_MAIN = '#141A23';
+const TEXT_MUTED = '#5B6472';
 const TEXT_FAINT = '#8A93A0';
 const ACCENT = '#2C5A4F';
 const ACCENT_DEEP = '#23483F';
-const ACCENT_BG = 'rgba(44, 90, 79, 0.07)';
-const FIELD = 'rgba(255, 255, 255, 0.5)';
-const PAPER = 'rgba(255, 255, 255, 0.94)';
+const ACCENT_BG = 'rgba(44, 90, 79, 0.08)';
+const SURFACE = '#F6F7F5';
+const PAPER = '#FFFFFF';
 
-const DOCK_BP = 1024;   // at or below this the panel docks to a corner
+const DOCK_BP = 1024;   // at or below this the panel is a bottom sheet
 
 /* PRICE ON SHARED LINKS. false = the price shows everywhere, including
-   the WhatsApp link a customer opens. true = the price shows only in
-   your own app (where onQuote exists) and is hidden on shared links. */
+   the WhatsApp link a customer opens. true = shown only in your own app
+   (where onQuote exists) and hidden on shared links. */
 const HIDE_PRICE_ON_SHARE = false;
 
-/* Firestore may hold the price as a number (403004) or a string such as
-   "4,03,004" or "₹ 403004". Returns "₹ 4,03,004", or null when there is
-   no usable price (missing, blank or 0). */
+/* "403004" / "4,03,004" / "₹ 403004" → "₹ 4,03,004"; null when unusable. */
 const formatPrice = (raw) => {
   if (raw === null || raw === undefined) return null;
   const n = Number(String(raw).replace(/[^0-9.]/g, ''));
@@ -68,9 +52,7 @@ const formatPrice = (raw) => {
   return `₹ ${n.toLocaleString('en-IN')}`;
 };
 
-/* Looks for a price in every place the plot's data might live, under
-   any spelling: price, Price, plotPrice, total_price ... Returns the raw
-   value of the first key that holds a usable amount, or null. */
+/* First usable price under any spelling, wherever the plot data lives. */
 const findPrice = (p) => {
   const sources = [p && p.doc, p, p && p.properties, p && p.props, p && p.data];
   for (const src of sources) {
@@ -84,9 +66,7 @@ const findPrice = (p) => {
   return null;
 };
 
-/* AREA — exactly as the admin saved it on the plot doc. No conversion:
-   if the admin edits Area (m²) that is what shows here, and the same for
-   Area (ft²). A field the admin left blank is simply not shown. */
+/* AREA exactly as the admin saved it on the plot doc. No conversion. */
 const SQFT_KEY = /(sq_?ft|ft2|ft²|sqfeet|square_?feet|areaft)/i;
 const SQM_KEY = /(sq_?m(?!i)|m2|m²|sqmeter|areasqm|aream2)/i;
 
@@ -105,22 +85,47 @@ const fmtArea = (v) => v.toLocaleString('en-IN', {
   maximumFractionDigits: 2,
 });
 
+/* Small stroke icons, one place. */
+const ICONS = {
+  pin: <><path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 0 1 16 0z" /><circle cx="12" cy="10" r="2.6" /></>,
+  doc: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
+  close: <path d="M18 6 6 18M6 6l12 12" />,
+  chevron: <path d="M6 9l6 6 6-6" />,
+  ruler: <><path d="M3 17 17 3l4 4L7 21z" /><path d="M7 13l2 2M10 10l2 2M13 7l2 2" /></>,
+  compass: <><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+  phone: <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />,
+  note: <><path d="M4 4h16v12H8l-4 4z" /><path d="M8 9h8M8 12h5" /></>,
+  arrow: <path d="M7 17 17 7M9 7h8v8" />,
+};
+
+function Icon({ name, size = 15, className }) {
+  return (
+    <svg
+      className={className}
+      width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
 export default function DetailPanel({
   plot, status, setStatus, onClose, onQuote, latLng, onReserve,
 }) {
   const [collapsed, setCollapsed] = useState(true);
-  const [side, setSide] = useState('right');
   const [dock, setDock] = useState(
     () => typeof window !== 'undefined'
       && window.matchMedia(`(max-width: ${DOCK_BP}px)`).matches,
   );
   const boxRef = useRef(null);
+  const bodyRef = useRef(null);
   const reserveRef = useRef(onReserve);
 
   useEffect(() => { reserveRef.current = onReserve; }, [onReserve]);
 
-  /* rail or dock — the same breakpoint the stylesheet uses, because
-     the measurement below has to know which edge is spoken for */
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const mq = window.matchMedia(`(max-width: ${DOCK_BP}px)`);
@@ -129,18 +134,13 @@ export default function DetailPanel({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  /* ---------------------------------------------------------------
-     Tell the map what it can't have.
+  /* A new plot opens in the short state, scrolled to the top. */
+  useEffect(() => {
+    setCollapsed(true);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [plot?.name]);
 
-     Measured rather than declared: the card's height depends on the
-     record and the safe-area inset, and a hard-coded number would be
-     wrong on most of those. A ResizeObserver covers them at once.
-
-     Nothing is reserved for a closed chip, on either layout. The rail
-     only counts when it is TALL; the docked card only counts when it is
-     open, and then as width if it is narrow enough for the plot to sit
-     beside it, as height if it isn't.
-  --------------------------------------------------------------- */
+  /* Tell the map which band the panel covers. */
   useEffect(() => {
     const send = reserveRef.current;
     if (!send) return undefined;
@@ -153,15 +153,9 @@ export default function DetailPanel({
       const vh = window.innerHeight;
 
       if (dock) {
-        if (collapsed) { send({ right: 0, bottom: 0 }); return; }
-        if (side === 'right' && r.width <= vw * 0.62) {
-          send({ right: Math.round(Math.max(vw - r.left, 0)), bottom: 0 });
-        } else {
-          send({ right: 0, bottom: Math.round(Math.max(vh - r.top, 0)) });
-        }
+        send({ right: 0, bottom: Math.round(Math.max(vh - r.top, 0)) });
         return;
       }
-
       send({
         right: r.height > vh * 0.55 ? Math.round(Math.max(vw - r.left, 0)) : 0,
         bottom: 0,
@@ -176,644 +170,494 @@ export default function DetailPanel({
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [plot, dock, collapsed, side]);
+  }, [plot, dock, collapsed]);
 
-  /* give the space back when the panel goes away for good */
   useEffect(() => () => {
     if (reserveRef.current) reserveRef.current({ right: 0, bottom: 0 });
   }, []);
 
   const toggle = useCallback(() => setCollapsed((v) => !v), []);
-  const flip = useCallback(() => setSide((s) => (s === 'right' ? 'left' : 'right')), []);
 
   if (!plot) return null;
 
   const sides = straightSides(plot.sides);
   const st = status[plot.name] || 'available';
   const stMeta = STATUS[st];
-
   const doc = plot.doc || {};
 
-  /* Straight from the admin's record — no conversion. */
-  const sqm = readStored(doc, SQM_KEY)      // admin's Area (m²)
+  const sqm = readStored(doc, SQM_KEY)
     ?? (Number(plot.area) > 0 ? Number(plot.area) : null);
-  const sqft = readStored(doc, SQFT_KEY);   // admin's Area (ft²)
+  const sqft = readStored(doc, SQFT_KEY);
 
-  /* The plot's price, from the Firestore doc. Null when blank or 0, so
-     the block simply doesn't draw. */
   const priceText = (HIDE_PRICE_ON_SHARE && !onQuote)
     ? null
     : formatPrice(findPrice(plot));
 
   const figures = [
     sqft != null && { label: 'Area', value: fmtArea(sqft), unit: 'sq ft' },
-    sqm != null && { label: 'Area', value: fmtArea(sqm), unit: 'm²' },
-    { label: 'Frontage', value: sides[sides.length - 1].toFixed(2), unit: 'm' },
+    sqm != null && { label: 'Area', value: fmtArea(sqm), unit: 'sq m' },
+    sides.length > 0 && {
+      label: 'Frontage', value: sides[sides.length - 1].toFixed(2), unit: 'm',
+    },
     { label: 'Perimeter', value: plot.sides.reduce((s, v) => s + v, 0).toFixed(2), unit: 'm' },
   ].filter(Boolean);
 
-  /* Whatever the Flutter app has filled in. Blank fields stay off the
-     panel rather than showing an empty row. */
   const details = [
-    ['Dimensions', doc.dimensions],
-    ['Facing', doc.facing],
-    ['Owner', doc.ownerName],
-    ['Phone', doc.contactPhone, 'tel'],
-    ['Notes', doc.notes],
+    ['Dimensions', doc.dimensions, 'ruler'],
+    ['Facing', doc.facing, 'compass'],
+    ['Owner', doc.ownerName, 'user'],
+    ['Phone', doc.contactPhone, 'phone', 'tel'],
+    ['Notes', doc.notes, 'note'],
   ].filter(([, v]) => v && String(v).trim());
 
-  /* The plot number is OUR caption, not Google's — Maps titles a bare
-     coordinate with the coordinate and no URL parameter changes that.
-     So the number is shown here, on the row being tapped. What crosses
-     over to Maps is the position only. */
   const pinLabel = doc.layoutName
-    ? `Plot ${plot.name} — ${doc.layoutName}`
+    ? `Plot ${plot.name} · ${doc.layoutName}`
     : `Plot ${plot.name}`;
 
   const coordText = latLng
     ? `${latLng.lat.toFixed(6)}, ${latLng.lng.toFixed(6)}`
     : null;
 
-  /* Drops the pin and stops there. No route, no navigation prompt —
-     the customer sees where the plot sits and decides what to do with
-     it. */
   const mapUrl = latLng
     ? `https://www.google.com/maps/search/?api=1&query=${latLng.lat.toFixed(6)},${latLng.lng.toFixed(6)}`
     : null;
 
-  /* the price block counts as one more thing behind the chevron */
-  const more = details.length + (latLng ? 1 : 0) + (priceText ? 1 : 0);
+  const showFoot = !!(onQuote || mapUrl);
 
-  /* Without a quote handler and without a location there is nothing in
-     the segmented control, and an empty bordered box in the chip looks
-     like a broken button. Same reasoning for the footer below. */
-  const showQuick = !!(mapUrl || onQuote);
-  const showFoot = !!(onQuote || setStatus);
+  /* Peek summary: the two figures a buyer asks first. */
+  const summaryArea = sqft != null
+    ? { v: fmtArea(sqft), u: 'sq ft' }
+    : (sqm != null ? { v: fmtArea(sqm), u: 'sq m' } : null);
 
   return (
     <>
       <style>{`
-        @keyframes panelIn {
+        @keyframes ppRail {
           from { transform: translateX(16px); opacity: 0; }
           to   { transform: translateX(0);    opacity: 1; }
         }
-        @keyframes dockIn {
-          from { transform: translateY(12px); opacity: 0; }
+        @keyframes ppSheet {
+          from { transform: translateY(24px); opacity: 0; }
           to   { transform: translateY(0);    opacity: 1; }
         }
 
         .pp {
           position: absolute;
           top: 14px; right: 14px;
-          width: 324px;
+          width: 330px;
           max-height: calc(100% - 28px);
-          display: flex;
-          flex-direction: column;
+          display: flex; flex-direction: column;
           background: ${PAPER};
           border: 1px solid ${HAIR};
-          border-radius: 14px;
-          box-shadow:
-            0 1px 2px rgba(20, 24, 32, 0.08),
-            0 16px 40px -12px rgba(20, 24, 32, 0.28);
-          z-index: 12;
-          box-sizing: border-box;
-          overflow: hidden;
-          animation: panelIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+          border-radius: 16px;
+          box-shadow: 0 1px 2px rgba(20,24,32,0.08), 0 18px 44px -14px rgba(20,24,32,0.32);
+          z-index: 12; box-sizing: border-box; overflow: hidden;
+          font-family: ${SANS}; color: ${TEXT_MAIN};
+          animation: ppRail 0.28s cubic-bezier(0.16, 1, 0.3, 1);
         }
-        @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-          .pp {
-            background: rgba(255, 255, 255, 0.8);
-            -webkit-backdrop-filter: blur(20px) saturate(160%);
-            backdrop-filter: blur(20px) saturate(160%);
-          }
+        .pp *, .pp *::before, .pp *::after { box-sizing: border-box; }
+
+        /* grab handle — only on the sheet */
+        .pp-grab {
+          display: none; width: 100%; padding: 8px 0 2px; border: none;
+          background: none; cursor: pointer; touch-action: manipulation;
+          -webkit-tap-highlight-color: transparent;
         }
-        /* status, read at a glance and never in the way of the type */
-        .pp::before {
-          content: ''; position: absolute; left: 0; top: 0; bottom: 0;
-          width: 3px; background: var(--st); opacity: 0.9;
+        .pp-grab span {
+          display: block; width: 38px; height: 4px; margin: 0 auto;
+          border-radius: 999px; background: rgba(20,24,32,0.18);
         }
 
+        /* header */
         .pp-head {
-          flex: 0 0 auto;
-          display: flex; align-items: center; gap: 10px;
-          padding: 13px 12px 13px 18px;
-          border-bottom: 1px solid ${HAIR_SOFT};
+          flex: 0 0 auto; display: flex; align-items: flex-start; gap: 10px;
+          padding: 16px 12px 14px 18px;
         }
-        .pp-title { min-width: 0; }
-        .pp-id { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-        .pp-pre {
-          font-family: ${SANS}; font-size: 12px; font-weight: 500;
-          color: ${TEXT_FAINT}; flex: 0 0 auto;
+        .pp-title { min-width: 0; flex: 1 1 auto; }
+        .pp-kicker {
+          font-size: 11px; font-weight: 600; letter-spacing: 0.12em;
+          text-transform: uppercase; color: ${TEXT_FAINT};
         }
+        .pp-name-row { display: flex; align-items: center; gap: 10px; margin-top: 3px; flex-wrap: wrap; }
         .pp-name {
-          font-family: ${MONO}; font-size: 26px; font-weight: 600;
-          color: ${TEXT_MAIN}; line-height: 1.05; letter-spacing: -0.02em;
+          font-family: ${MONO}; font-size: 28px; font-weight: 700;
+          line-height: 1.05; letter-spacing: -0.02em;
           font-variant-numeric: tabular-nums;
-          overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
         }
-        .pp-status {
-          display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
-          font-family: ${SANS}; font-size: 12px; font-weight: 500;
-          color: ${TEXT_MUTED}; white-space: nowrap;
+        .pp-pill {
+          display: inline-flex; align-items: center; gap: 6px;
+          padding: 4px 10px 4px 8px; border-radius: 999px;
+          font-size: 12px; font-weight: 600; white-space: nowrap;
+          color: ${TEXT_MAIN};
+          background: color-mix(in srgb, var(--st) 14%, white);
+          border: 1px solid color-mix(in srgb, var(--st) 40%, white);
         }
-        .pp-status i {
-          width: 6px; height: 6px; border-radius: 50%;
-          background: var(--st); flex: 0 0 auto;
-        }
-        /* the chip's one figure — only ever shown docked and closed */
-        .pp-mini {
-          display: none; flex: 0 0 auto;
-          font-family: ${MONO}; font-size: 12.5px; font-weight: 600;
-          color: ${TEXT_MAIN}; font-variant-numeric: tabular-nums;
-          white-space: nowrap;
-        }
-        .pp-mini em { font-style: normal; font-weight: 500; color: ${TEXT_FAINT}; }
-        .pp-sep { display: none; width: 1px; height: 24px; background: ${HAIR}; flex: 0 0 auto; }
+        .pp-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--st); }
 
-        /* two actions worth taking without opening the record: one
-           segmented control rather than two floating buttons */
-        .pp-quick {
-          display: none; flex: 0 0 auto;
-          border: 1px solid ${HAIR}; border-radius: 9px;
-          overflow: hidden; background: ${FIELD};
-        }
-        .pp-quick > * {
-          width: 36px; height: 32px; border: none; background: none;
-          border-left: 1px solid ${HAIR_SOFT};
+        .pp-tools { flex: 0 0 auto; display: flex; gap: 2px; }
+        .pp-icon-btn {
+          width: 34px; height: 34px; border-radius: 10px; border: none;
+          background: none; color: ${TEXT_FAINT}; cursor: pointer;
           display: flex; align-items: center; justify-content: center;
-          color: ${ACCENT}; cursor: pointer; text-decoration: none;
-          -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-          transition: background 0.14s ease;
-        }
-        .pp-quick > *:first-child { border-left: none; }
-        .pp-quick > *:hover { background: ${ACCENT_BG}; }
-        .pp-quick > *:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: -2px; }
-
-        .pp-tools { flex: 0 0 auto; margin-left: auto; display: flex; align-items: center; }
-        .pp-btn {
-          flex: 0 0 auto;
-          background: none; border: none; color: ${TEXT_FAINT}; cursor: pointer;
-          width: 30px; height: 30px; border-radius: 8px;
-          display: flex; align-items: center; justify-content: center; gap: 3px;
-          line-height: 1;
-          -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+          touch-action: manipulation; -webkit-tap-highlight-color: transparent;
           transition: background 0.14s ease, color 0.14s ease;
         }
-        .pp-btn:hover { background: rgba(20,24,32,0.05); color: ${TEXT_MAIN}; }
-        .pp-btn:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 1px; }
-        .pp-min { width: auto; min-width: 30px; padding: 0 6px; }
-        .pp-count {
-          font-family: ${SANS}; font-size: 11px; font-weight: 600;
-          font-variant-numeric: tabular-nums;
-        }
-        .pp-flip { display: none; }
+        .pp-icon-btn:hover { background: rgba(20,24,32,0.05); color: ${TEXT_MAIN}; }
+        .pp-icon-btn:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 1px; }
+        .pp-icon-btn svg { transition: transform 0.22s ease; }
+        .pp[data-collapsed="0"] .pp-expand svg { transform: rotate(180deg); }
 
+        /* peek summary — sheet only, collapsed only */
+        .pp-summary {
+          display: none; margin: 0 14px 12px; padding: 4px;
+          border-radius: 12px; background: ${SURFACE}; border: 1px solid ${HAIR_SOFT};
+          align-items: stretch;
+        }
+        .pp-sum {
+          flex: 1 1 0; min-width: 0; padding: 8px 10px;
+        }
+        .pp-sum + .pp-sum { border-left: 1px solid ${HAIR}; }
+        .pp-sum-k { font-size: 11px; font-weight: 500; color: ${TEXT_FAINT}; }
+        .pp-sum-v {
+          margin-top: 2px; font-family: ${MONO}; font-size: 15px; font-weight: 700;
+          font-variant-numeric: tabular-nums;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .pp-sum-v em { font-style: normal; font-family: ${SANS}; font-size: 11px; font-weight: 500; color: ${TEXT_FAINT}; margin-left: 3px; }
+        .pp-sum-v.is-price { color: ${ACCENT}; }
+        .pp-more {
+          flex: 0 0 auto; display: flex; align-items: center; gap: 4px;
+          padding: 0 12px; margin-left: 4px; border: none; border-radius: 9px;
+          background: ${PAPER}; color: ${ACCENT};
+          font-family: ${SANS}; font-size: 12.5px; font-weight: 600; cursor: pointer;
+          box-shadow: 0 0 0 1px ${HAIR};
+          touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+        }
+        .pp-more:active { background: ${ACCENT_BG}; }
+
+        /* body */
         .pp-body {
           flex: 1 1 auto; min-height: 0;
           overflow-y: auto; -webkit-overflow-scrolling: touch;
           overscroll-behavior: contain;
-          padding: 14px 16px 16px 18px;
-        }
-
-        /* the price: the first thing a buyer looks for, so it gets its
-           own full-width line above the figures */
-        .pp-price {
-          display: flex; align-items: baseline; justify-content: space-between;
-          gap: 12px;
-          padding: 10px 12px; margin-bottom: 12px;
-          border: 1px solid rgba(44, 90, 79, 0.3); border-radius: 10px;
-          background: ${ACCENT_BG};
-        }
-        .pp-price-k {
-          font-family: ${SANS}; font-size: 12px; font-weight: 500;
-          color: ${TEXT_MUTED}; flex: 0 0 auto;
-        }
-        .pp-price-v {
-          font-family: ${MONO}; font-size: 18px; font-weight: 600;
-          color: ${ACCENT}; font-variant-numeric: tabular-nums;
-          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-          min-width: 0;
-        }
-
-        /* figures as one ruled block — a spec sheet, not four cards */
-        .pp-figs {
-          display: grid; grid-template-columns: 1fr 1fr;
-          border: 1px solid ${HAIR}; border-radius: 10px;
-          background: ${FIELD}; overflow: hidden;
-        }
-        .pp-fig {
-          padding: 9px 12px; min-width: 0;
+          padding: 0 16px 16px 18px;
           border-top: 1px solid ${HAIR_SOFT};
-          border-left: 1px solid ${HAIR_SOFT};
         }
-        .pp-fig:nth-child(-n+2) { border-top: none; }
-        .pp-fig:nth-child(odd) { border-left: none; }
-        .pp-fig-k {
-          font-family: ${SANS}; font-size: 11px; font-weight: 500;
-          color: ${TEXT_FAINT}; margin-bottom: 2px;
+        .pp-sec { padding-top: 16px; }
+        .pp-sec-t {
+          font-size: 11px; font-weight: 700; letter-spacing: 0.12em;
+          text-transform: uppercase; color: ${TEXT_FAINT}; margin-bottom: 8px;
         }
+
+        .pp-price {
+          display: flex; align-items: center; justify-content: space-between; gap: 12px;
+          padding: 14px 16px; border-radius: 12px;
+          background: linear-gradient(135deg, ${ACCENT} 0%, ${ACCENT_DEEP} 100%);
+          color: #FFFFFF;
+        }
+        .pp-price-k { font-size: 12px; font-weight: 500; opacity: 0.82; }
+        .pp-price-v {
+          font-family: ${MONO}; font-size: 22px; font-weight: 700;
+          font-variant-numeric: tabular-nums; white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; min-width: 0;
+        }
+
+        .pp-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .pp-fig {
+          padding: 11px 12px; border-radius: 11px; min-width: 0;
+          background: ${SURFACE}; border: 1px solid ${HAIR_SOFT};
+        }
+        .pp-fig-k { font-size: 11px; font-weight: 500; color: ${TEXT_FAINT}; }
         .pp-fig-v {
-          font-family: ${MONO}; font-size: 15px; font-weight: 600; color: ${TEXT_MAIN};
+          margin-top: 3px; font-family: ${MONO}; font-size: 16px; font-weight: 700;
           font-variant-numeric: tabular-nums;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
-        .pp-fig-u {
-          font-family: ${SANS}; font-size: 11px; font-weight: 500;
-          color: ${TEXT_FAINT}; margin-left: 4px;
-        }
+        .pp-fig-u { font-family: ${SANS}; font-size: 11px; font-weight: 500; color: ${TEXT_FAINT}; margin-left: 4px; }
 
-        .pp-rows { margin-top: 14px; }
+        .pp-list {
+          border-radius: 12px; border: 1px solid ${HAIR_SOFT};
+          background: ${PAPER}; overflow: hidden;
+        }
         .pp-row {
-          display: grid; grid-template-columns: 76px 1fr; gap: 12px;
-          padding: 8px 0; border-top: 1px solid ${HAIR_SOFT};
+          display: flex; align-items: flex-start; gap: 12px; padding: 11px 12px;
         }
-        .pp-row:first-child { border-top: none; padding-top: 2px; }
-        .pp-row-k {
-          font-family: ${SANS}; font-size: 12px; font-weight: 500;
-          color: ${TEXT_FAINT}; padding-top: 1px;
+        .pp-row + .pp-row { border-top: 1px solid ${HAIR_SOFT}; }
+        .pp-row-i {
+          flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px;
+          display: flex; align-items: center; justify-content: center;
+          background: ${ACCENT_BG}; color: ${ACCENT};
         }
+        .pp-row-t { min-width: 0; flex: 1 1 auto; }
+        .pp-row-k { font-size: 11px; font-weight: 500; color: ${TEXT_FAINT}; }
         .pp-row-v {
-          font-family: ${MONO}; font-size: 12.5px; color: ${TEXT_MAIN};
-          min-width: 0; word-break: break-word; line-height: 1.5;
+          margin-top: 1px; font-size: 14px; font-weight: 600; color: ${TEXT_MAIN};
+          word-break: break-word; line-height: 1.45;
         }
         .pp-row-v a { color: ${ACCENT}; text-decoration: none; }
-        .pp-row-v a:hover { text-decoration: underline; }
 
-        /* The whole strip is the link: plot number first, because that
-           is what the person is looking at, the figures under it as the
-           proof of where it lands. */
         .pp-loc {
-          display: flex; align-items: center; gap: 11px;
-          margin-top: 14px; padding: 10px 12px;
-          border: 1px solid ${HAIR}; border-radius: 10px; background: ${FIELD};
-          text-decoration: none; cursor: pointer;
-          -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-          transition: background 0.14s ease, border-color 0.14s ease;
+          display: flex; align-items: center; gap: 12px; padding: 12px;
+          border-radius: 12px; border: 1px solid ${HAIR_SOFT}; background: ${SURFACE};
+          text-decoration: none; color: inherit;
+          touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+          transition: border-color 0.14s ease, background 0.14s ease;
         }
-        .pp-loc:hover { background: ${ACCENT_BG}; border-color: rgba(44, 90, 79, 0.35); }
-        .pp-loc:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 1px; }
-        .pp-loc-i { flex: 0 0 auto; color: ${ACCENT}; }
-        .pp-loc-t { min-width: 0; }
+        .pp-loc:hover { border-color: rgba(44,90,79,0.35); background: ${ACCENT_BG}; }
+        .pp-loc-t { min-width: 0; flex: 1 1 auto; }
         .pp-loc-n {
-          display: block; font-family: ${SANS}; font-size: 12.5px; font-weight: 600;
-          color: ${TEXT_MAIN}; line-height: 1.3;
+          display: block; font-size: 13.5px; font-weight: 600;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .pp-loc-v {
-          display: block; font-family: ${MONO}; font-size: 11px; color: ${TEXT_FAINT};
-          font-variant-numeric: tabular-nums; line-height: 1.4; margin-top: 2px;
-          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          display: block; margin-top: 2px; font-family: ${MONO}; font-size: 11.5px;
+          color: ${TEXT_FAINT}; font-variant-numeric: tabular-nums;
         }
-        .pp-loc-go { margin-left: auto; flex: 0 0 auto; color: ${TEXT_FAINT}; }
+        .pp-loc-go { flex: 0 0 auto; color: ${TEXT_FAINT}; }
 
-        .pp-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-        .pp-chip {
-          display: flex; align-items: center; gap: 6px; padding: 6px 11px;
-          border-radius: 999px; border: 1px solid ${HAIR};
-          background: ${FIELD}; color: ${TEXT_MUTED};
-          font-family: ${SANS}; font-size: 12px; font-weight: 500; cursor: pointer;
-          transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
-          -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-        }
-        .pp-chip[data-on="1"] {
-          border-color: rgba(44, 90, 79, 0.4); background: ${ACCENT_BG}; color: ${ACCENT};
-        }
-        .pp-chip i { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
-
+        /* action bar */
         .pp-foot {
-          flex: 0 0 auto;
+          flex: 0 0 auto; display: flex; gap: 8px;
           padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)) 18px;
-          border-top: 1px solid ${HAIR_SOFT};
+          border-top: 1px solid ${HAIR_SOFT}; background: ${PAPER};
         }
-        .pp-cta {
-          width: 100%; padding: 11px 14px; background: ${ACCENT}; border: none;
-          border-radius: 9px; color: #FFFFFF;
-          font-family: ${SANS}; font-size: 13.5px; font-weight: 600;
-          letter-spacing: 0.005em; cursor: pointer;
-          box-shadow: 0 1px 2px rgba(20, 24, 32, 0.16);
+        .pp-btn {
+          flex: 1 1 0; min-height: 46px; padding: 0 14px;
+          display: flex; align-items: center; justify-content: center; gap: 8px;
+          border-radius: 12px; font-family: ${SANS}; font-size: 14px; font-weight: 600;
+          cursor: pointer; text-decoration: none; white-space: nowrap;
+          touch-action: manipulation; -webkit-tap-highlight-color: transparent;
           transition: background 0.14s ease, transform 0.1s ease;
-          -webkit-tap-highlight-color: transparent; touch-action: manipulation;
         }
-        .pp-cta:hover { background: ${ACCENT_DEEP}; }
-        .pp-cta:active { transform: translateY(1px); }
-        .pp-cta:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
+        .pp-btn:active { transform: translateY(1px); }
+        .pp-btn:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
+        .pp-btn--ghost { background: ${PAPER}; color: ${ACCENT}; border: 1px solid rgba(44,90,79,0.35); }
+        .pp-btn--ghost:hover { background: ${ACCENT_BG}; }
+        .pp-btn--primary {
+          background: ${ACCENT}; color: #FFFFFF; border: none; flex-grow: 1.4;
+          box-shadow: 0 2px 6px -2px rgba(44,90,79,0.55);
+        }
+        .pp-btn--primary:hover { background: ${ACCENT_DEEP}; }
 
-        /* ---- laptop and up: the rail ----
-           Collapsed it is header only, a card in the corner; the map
-           keeps the rest of the width and the framing gives it back. */
+        /* ---- laptop: rail; collapsed = header only ---- */
         @media (min-width: ${DOCK_BP + 1}px) {
           .pp[data-collapsed="1"] { max-height: none; }
           .pp[data-collapsed="1"] .pp-body,
           .pp[data-collapsed="1"] .pp-foot { display: none; }
-          .pp[data-collapsed="1"] .pp-head { border-bottom: none; }
         }
         @media (min-width: ${DOCK_BP + 1}px) and (max-width: 1240px) {
-          .pp { width: 302px; }
-          .pp-name { font-size: 24px; }
+          .pp { width: 306px; }
+          .pp-name { font-size: 25px; }
         }
 
-        /* ---- tablet and phone: docked to a corner ----
-           Closed it is a chip on one edge and the rest of the screen is
-           map, so two fingers can rotate and tilt anywhere. Open it
-           grows in place into a narrow card, still in the corner. */
+        /* ---- phone & tablet: bottom sheet ---- */
         @media (max-width: ${DOCK_BP}px) {
           .pp {
-            top: auto; left: auto;
-            right: 12px;
-            bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-            width: min(344px, calc(100vw - 24px));
-            max-height: min(62vh, 470px);
-            box-shadow:
-              0 1px 2px rgba(10, 14, 20, 0.12),
-              0 14px 32px -10px rgba(10, 14, 20, 0.4);
-            animation: dockIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-            transition: max-height 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+            top: auto; left: 8px; right: 8px;
+            bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+            width: auto; max-width: 560px; margin: 0 auto;
+            max-height: min(80vh, 640px);
+            border-radius: 20px;
+            box-shadow: 0 -2px 6px rgba(10,14,20,0.06), 0 18px 40px -12px rgba(10,14,20,0.45);
+            animation: ppSheet 0.28s cubic-bezier(0.16, 1, 0.3, 1);
           }
-          .pp[data-side="left"] { left: 12px; right: auto; }
+          .pp-grab { display: block; }
+          .pp-head { padding: 6px 10px 12px 18px; }
+          .pp-name { font-size: 26px; }
+          .pp-expand { display: none; }
 
-          /* the chip */
-          .pp[data-collapsed="1"] { width: auto; max-height: none; }
-          .pp[data-collapsed="1"] .pp-body,
-          .pp[data-collapsed="1"] .pp-foot { display: none; }
-          .pp[data-collapsed="1"] .pp-head {
-            border-bottom: none; padding: 8px 8px 8px 16px;
-          }
-          .pp[data-collapsed="1"] .pp-title { display: flex; align-items: center; gap: 10px; }
-          .pp[data-collapsed="1"] .pp-status { margin-top: 0; }
-          .pp[data-collapsed="1"] .pp-mini { display: block; }
-          .pp[data-collapsed="1"] .pp-sep { display: block; }
-          .pp[data-collapsed="1"] .pp-quick { display: flex; }
-          .pp[data-collapsed="1"] .pp-name { font-size: 19px; }
-
-          .pp-head { padding: 10px 10px 10px 16px; }
-          .pp-name { font-size: 22px; }
-          .pp-flip { display: flex; }
-
-          .pp-body { padding: 13px 14px 14px 16px; }
-          .pp-fig-v { font-size: 14px; }
-          .pp-price-v { font-size: 16px; }
-          .pp-foot { padding: 11px 14px calc(13px + env(safe-area-inset-bottom, 0px)) 16px; }
+          .pp[data-collapsed="1"] .pp-summary { display: flex; }
+          .pp[data-collapsed="1"] .pp-body { display: none; }
+          .pp[data-collapsed="1"] .pp-foot { border-top: none; padding-top: 2px; }
         }
 
-        /* narrow phones: the chip drops the status word and keeps the
-           dot, which is the part that is read at a glance anyway */
-        @media (max-width: 430px) {
-          .pp { right: 9px; bottom: calc(9px + env(safe-area-inset-bottom, 0px)); }
-          .pp[data-side="left"] { left: 9px; }
-          .pp[data-collapsed="1"] .pp-status span { display: none; }
-          .pp[data-collapsed="1"] .pp-head { padding: 8px 6px 8px 14px; }
-          .pp[data-collapsed="1"] .pp-title { gap: 9px; }
-          .pp-quick > * { width: 34px; }
-          .pp-row { grid-template-columns: 68px 1fr; gap: 10px; }
+        @media (max-width: 380px) {
+          .pp-name { font-size: 23px; }
+          .pp-btn { font-size: 13px; padding: 0 10px; }
+          .pp-sum-v { font-size: 14px; }
+          .pp-price-v { font-size: 19px; }
         }
 
-        /* landscape phone: height is the scarce thing, so the open card
-           is allowed to run tall and stays narrow */
-        @media (max-height: 460px) and (max-width: 900px) {
-          .pp { width: min(320px, calc(100vw - 24px)); max-height: 84vh; }
+        /* landscape phone: height is scarce */
+        @media (max-height: 460px) and (max-width: ${DOCK_BP}px) {
+          .pp { max-height: 88vh; max-width: 440px; left: auto; right: 8px; }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .pp { animation: none; transition: none; }
-          .pp-chip, .pp-cta, .pp-btn, .pp-loc, .pp-quick > * { transition: none; }
+          .pp { animation: none; }
+          .pp-btn, .pp-icon-btn, .pp-loc, .pp-icon-btn svg { transition: none; }
         }
       `}</style>
 
-      {/* keyed on the plot so the entrance replays when the selection
-          is swapped straight from one plot to another */}
       <div
         className="pp"
         key={plot.name}
         ref={boxRef}
         style={{ '--st': stMeta.dot }}
         data-collapsed={collapsed ? '1' : '0'}
-        data-side={side}
         role="dialog"
         aria-label={`Plot ${plot.name}`}
       >
+        {/* sheet handle: tap to open or close the full record */}
+        <button
+          type="button"
+          className="pp-grab"
+          onClick={toggle}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Show plot details' : 'Hide plot details'}
+        >
+          <span />
+        </button>
+
         <div className="pp-head">
           <div className="pp-title">
-            <div className="pp-id">
-              <span className="pp-pre">Plot</span>
-              <span className="pp-name">{plot.name}</span>
-            </div>
-            <span className="pp-status">
-              <i />
-              <span>{stMeta.label}</span>
-            </span>
-          </div>
-
-          {(sqft != null || sqm != null) && (
-            <>
-              <span className="pp-sep" />
-              <span className="pp-mini">
-                {sqft != null && (
-                  <>
-                    {fmtArea(sqft)}
-                    <em> sq ft</em>
-                  </>
-                )}
-                {sqft != null && sqm != null && <em> · </em>}
-                {sqm != null && (
-                  <>
-                    {fmtArea(sqm)}
-                    <em> m²</em>
-                  </>
-                )}
+            <div className="pp-kicker">{doc.layoutName || 'Plot'}</div>
+            <div className="pp-name-row">
+              <span className="pp-name">{doc.layoutName ? `Plot ${plot.name}` : plot.name}</span>
+              <span className="pp-pill">
+                <i />
+                {stMeta.label}
               </span>
-            </>
-          )}
-
-          {showQuick && (
-            <div className="pp-quick">
-              {mapUrl && (
-                <a
-                  href={mapUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Open location in Google Maps"
-                  aria-label={`Open location of ${pinLabel} in Google Maps`}
-                >
-                  <svg
-                    width="15" height="15" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" strokeWidth="2"
-                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-                  >
-                    <path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 0 1 16 0z" />
-                    <circle cx="12" cy="10" r="2.6" />
-                  </svg>
-                </a>
-              )}
-              {onQuote && (
-                <button
-                  type="button"
-                  onClick={onQuote}
-                  title="Build quotation"
-                  aria-label="Build quotation"
-                >
-                  <svg
-                    width="15" height="15" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" strokeWidth="2"
-                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-                  >
-                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-                    <path d="M14 3v5h5M9 13h6M9 17h4" />
-                  </svg>
-                </button>
-              )}
             </div>
-          )}
+          </div>
 
           <div className="pp-tools">
             <button
               type="button"
-              className="pp-btn pp-flip"
-              onClick={flip}
-              title={side === 'right' ? 'Move to left corner' : 'Move to right corner'}
-              aria-label={side === 'right' ? 'Move panel to left corner' : 'Move panel to right corner'}
-            >
-              <svg
-                width="15" height="15" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="2"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-              >
-                <path d="M8 7 4 11l4 4M16 7l4 4-4 4M4 11h16" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className="pp-btn pp-min"
+              className="pp-icon-btn pp-expand"
               onClick={toggle}
               aria-expanded={!collapsed}
-              title={collapsed ? 'Show full record' : 'Collapse'}
-              aria-label={collapsed ? `Show full record, ${more} more fields` : 'Collapse'}
+              title={collapsed ? 'Show details' : 'Collapse'}
+              aria-label={collapsed ? 'Show details' : 'Collapse'}
             >
-              <svg
-                width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="2.2"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-                style={{ transform: collapsed ? 'none' : 'rotate(180deg)' }}
-              >
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-              {collapsed && more > 0 && <span className="pp-count">{more}</span>}
+              <Icon name="chevron" size={16} />
             </button>
             <button
               type="button"
-              className="pp-btn"
+              className="pp-icon-btn"
               onClick={onClose}
               aria-label="Close plot details"
             >
-              <svg
-                width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="2.2"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-              >
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
+              <Icon name="close" size={16} />
             </button>
           </div>
         </div>
 
-        <div className="pp-body">
+        {/* PEEK summary (phone/tablet, collapsed) */}
+        <div className="pp-summary">
+          {summaryArea && (
+            <div className="pp-sum">
+              <div className="pp-sum-k">Area</div>
+              <div className="pp-sum-v">
+                {summaryArea.v}
+                <em>{summaryArea.u}</em>
+              </div>
+            </div>
+          )}
           {priceText && (
-            <div className="pp-price">
-              <span className="pp-price-k">Price</span>
-              <span className="pp-price-v">{priceText}</span>
+            <div className="pp-sum">
+              <div className="pp-sum-k">Price</div>
+              <div className="pp-sum-v is-price">{priceText}</div>
+            </div>
+          )}
+          {!summaryArea && !priceText && doc.facing && (
+            <div className="pp-sum">
+              <div className="pp-sum-k">Facing</div>
+              <div className="pp-sum-v">{doc.facing}</div>
+            </div>
+          )}
+          <button type="button" className="pp-more" onClick={toggle}>
+            View details
+            <Icon name="chevron" size={14} />
+          </button>
+        </div>
+
+        {/* FULL record */}
+        <div className="pp-body" ref={bodyRef}>
+          {priceText && (
+            <div className="pp-sec">
+              <div className="pp-price">
+                <span className="pp-price-k">Plot price</span>
+                <span className="pp-price-v">{priceText}</span>
+              </div>
             </div>
           )}
 
-          <div className="pp-figs">
-            {figures.map((f, i) => (
-              <div className="pp-fig" key={i}>
-                <div className="pp-fig-k">{f.label}</div>
-                <div className="pp-fig-v">
-                  {f.value}
-                  <span className="pp-fig-u">{f.unit}</span>
+          <div className="pp-sec">
+            <div className="pp-sec-t">Plot size</div>
+            <div className="pp-figs">
+              {figures.map((f, i) => (
+                <div className="pp-fig" key={i}>
+                  <div className="pp-fig-k">{f.label}</div>
+                  <div className="pp-fig-v">
+                    {f.value}
+                    <span className="pp-fig-u">{f.unit}</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           {details.length > 0 && (
-            <div className="pp-rows">
-              {details.map(([label, value, kind]) => (
-                <div className="pp-row" key={label}>
-                  <span className="pp-row-k">{label}</span>
-                  <span className="pp-row-v">
-                    {kind === 'tel'
-                      ? <a href={`tel:${String(value).replace(/\s+/g, '')}`}>{value}</a>
-                      : value}
-                  </span>
-                </div>
-              ))}
+            <div className="pp-sec">
+              <div className="pp-sec-t">Details</div>
+              <div className="pp-list">
+                {details.map(([label, value, icon, kind]) => (
+                  <div className="pp-row" key={label}>
+                    <span className="pp-row-i"><Icon name={icon} size={15} /></span>
+                    <span className="pp-row-t">
+                      <span className="pp-row-k">{label}</span>
+                      <div className="pp-row-v">
+                        {kind === 'tel'
+                          ? <a href={`tel:${String(value).replace(/\s+/g, '')}`}>{value}</a>
+                          : value}
+                      </div>
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
           {latLng && (
-            <a
-              className="pp-loc"
-              href={mapUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Open location of ${pinLabel} in Google Maps`}
-            >
-              <svg
-                className="pp-loc-i"
-                width="15" height="15" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="2"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+            <div className="pp-sec">
+              <div className="pp-sec-t">Location</div>
+              <a
+                className="pp-loc"
+                href={mapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open location of ${pinLabel} in Google Maps`}
               >
-                <path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 0 1 16 0z" />
-                <circle cx="12" cy="10" r="2.6" />
-              </svg>
-              <span className="pp-loc-t">
-                <span className="pp-loc-n">{pinLabel}</span>
-                <span className="pp-loc-v">{coordText}</span>
-              </span>
-              <svg
-                className="pp-loc-go"
-                width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="2"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-              >
-                <path d="M7 17 17 7M9 7h8v8" />
-              </svg>
-            </a>
-          )}
-
-          {/* Status chips stay off for now, as before. When they come
-              back, `setStatus &&` is what keeps them out of a shared
-              link — a customer must not be able to mark a plot sold.
-
-          {setStatus && (
-            <div className="pp-chips">
-              {STATUS_KEYS.map((k) => {
-                const s = STATUS[k];
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    className="pp-chip"
-                    data-on={st === k ? '1' : '0'}
-                    aria-pressed={st === k}
-                    onClick={() => setStatus(plot.name, k)}
-                  >
-                    <i style={{ background: s.dot }} />
-                    {s.label}
-                  </button>
-                );
-              })}
+                <span className="pp-row-i"><Icon name="pin" size={15} /></span>
+                <span className="pp-loc-t">
+                  <span className="pp-loc-n">{pinLabel}</span>
+                  <span className="pp-loc-v">{coordText}</span>
+                </span>
+                <Icon name="arrow" size={15} className="pp-loc-go" />
+              </a>
             </div>
-          )} */}
+          )}
         </div>
 
-        {/* No handler, no footer — on a shared link the record simply
-            ends after the location strip. */}
+        {/* ACTIONS — always within thumb reach on the sheet */}
         {showFoot && (
           <div className="pp-foot">
+            {mapUrl && (
+              <a
+                className="pp-btn pp-btn--ghost"
+                href={mapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon name="pin" size={16} />
+                Location
+              </a>
+            )}
             {onQuote && (
-              <button type="button" className="pp-cta" onClick={onQuote}>
+              <button type="button" className="pp-btn pp-btn--primary" onClick={onQuote}>
+                <Icon name="doc" size={16} />
                 Build quotation
               </button>
             )}

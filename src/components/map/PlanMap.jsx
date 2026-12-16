@@ -45,6 +45,7 @@ import DocumentsButton from "./DocumentsButton";
    including WhatsApp and the Android app. */
 import certificatePdf from "../../assets/certificate.pdf";
 import pamphletPdf from "../../assets/pamphlet.pdf";
+import MapPdf from "../../assets/LONARA.pdf";
 
 const PROJECT_DOCS = [
   {
@@ -54,10 +55,16 @@ const PROJECT_DOCS = [
     url: certificatePdf,
   },
   {
-    title: "Pamphlet",
+    title: "Broucher",
     subtitle: "Project brochure",
     fileName: "Pamphlet.pdf",
     url: pamphletPdf,
+  },
+  {
+    title: "architectural map",
+    subtitle: "Project architectural map",
+    fileName: "LONARA.pdf",
+    url: MapPdf,
   },
 ];
 

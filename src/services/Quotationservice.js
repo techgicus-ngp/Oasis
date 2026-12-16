@@ -45,10 +45,16 @@ export async function getQuotation(id) {
 }
 
 /** Every quotation, newest first. Returns the unsubscribe fn. */
+/** Every quotation, newest first. Admin only. Returns the unsubscribe fn. */
 export function watchAllQuotations(onChange, onError) {
   return onSnapshot(
-    query(col(), orderBy('quotationDate', 'desc')),
-    (snap) => onChange(snap.docs.map((d) => fromDoc(d.data(), d.id))),
+    col(),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => fromDoc(d.data(), d.id))
+        .sort((a, b) => (b.quotationDate?.getTime?.() || 0) - (a.quotationDate?.getTime?.() || 0));
+      onChange(list);
+    },
     onError,
   );
 }
@@ -66,12 +72,23 @@ export function watchAllQuotations(onChange, onError) {
 
 
 
+/** EMPLOYEE: only quotations where createdByUid === uid. */
 export function watchEmployeeQuotations(uid, onChange, onError) {
-  return onSnapshot(col(), (snap) => {
-    // console.log('total docs:', snap.size);
-    // snap.docs.forEach(d => console.log(d.id, d.data().createdByUid, d.data().quotationDate));
-    onChange(snap.docs.map((d) => fromDoc(d.data(), d.id)));
-  }, onError);
+  if (!uid) {
+    onError?.({ code: 'unauthenticated', message: 'Not signed in.' });
+    return () => {};
+  }
+
+  return onSnapshot(
+    query(col(), where('createdByUid', '==', uid)),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => fromDoc(d.data(), d.id))
+        .sort((a, b) => (b.quotationDate?.getTime?.() || 0) - (a.quotationDate?.getTime?.() || 0));
+      onChange(list);
+    },
+    onError,
+  );
 }
 
 /**
