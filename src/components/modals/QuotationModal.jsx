@@ -1,6 +1,8 @@
 import React, {
   useEffect, useId, useMemo, useRef, useState,
 } from 'react';
+import { getAuth } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 import Eyebrow from '../ui/Eyebrow';
 import { inr } from '../../lib/units';
 import { ACCENT, HAIR, MONO, PANEL, SANS } from '../../theme/tokens';
@@ -10,7 +12,6 @@ import {
 import { createQuotation, updateQuotation } from '../../services/Quotationservice';
 import { printQuotation } from '../../lib/quotationHtml';
 import useQuotationPdf from '../../hooks/useQuotationPdf';
-import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';   // ← use the same db import as Quotationservice
 import '../../styles/Quotationmodal.css';
 
@@ -56,11 +57,11 @@ const clean = (v) => (v === undefined || v === null ? '' : String(v).trim());
 const SQFT_KEY = /(sq_?ft|ft2|ft²|sqfeet|square_?feet|areaft)/i;
 const SQM_KEY = /(sq_?m(?!i)|m2|m²|sqmeter|areasqm|aream2)/i;
 
-const readStored = (doc, re) => {
-  if (!doc || typeof doc !== 'object') return null;
-  for (const key of Object.keys(doc)) {
+const readStored = (d, re) => {
+  if (!d || typeof d !== 'object') return null;
+  for (const key of Object.keys(d)) {
     if (!re.test(key)) continue;
-    const n = Number(String(doc[key] ?? '').replace(/[^0-9.]/g, ''));
+    const n = Number(String(d[key] ?? '').replace(/[^0-9.]/g, ''));
     if (Number.isFinite(n) && n > 0) return n;
   }
   return null;
@@ -284,9 +285,6 @@ export default function QuotationModal({
   });
   const dialogRef = useRef(null);
 
-  /* Facing and dimensions come from plot.doc, exactly as DetailPanel
-     shows them. The project name is map.name, exactly as MapCard shows
-     it. Both are already loaded, so no extra Firestore read. */
   const mapId = findMapId(map, plot, existing);
   const plotId = plot?.id || existing?.plotId || '';
 
@@ -413,6 +411,13 @@ export default function QuotationModal({
 
     try {
       const payload = serializeDates(data);
+
+      // ── DEBUG: remove after the live problem is found ──────────────
+      console.log('auth uid:', getAuth().currentUser?.uid);
+      console.log('saving as createdByUid:', payload.createdByUid);
+      console.log('payload:', payload);
+      // ───────────────────────────────────────────────────────────────
+
       const id = existing?.id
         ? (await updateQuotation(existing.id, payload), existing.id)
         : await createQuotation(payload);
@@ -420,8 +425,12 @@ export default function QuotationModal({
       if (onSaved) onSaved({ ...data, id });
       setTimeout(() => setSaveState('idle'), 1600);
     } catch (e) {
+      // DEBUG: shows the real Firestore error code in the console
+      console.error('SAVE FAILED:', e?.code, e?.message, e);
       setSaveState('failed');
-      setErr(e?.message || 'Firestore refused the write.');
+      setErr(e?.code
+        ? `${e.code}: ${e.message}`
+        : (e?.message || 'Firestore refused the write.'));
     }
   };
 
