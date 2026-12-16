@@ -329,12 +329,14 @@ export default function PlanPage({ share = false }) {
         )}
       </div>
 
-      {quoteMatch && selPlot && (
+       {quoteMatch && selPlot && (
         <Suspense fallback={null}>
           <QuotationModal
             plot={selPlot}
+            user={user}
+            map={mapId}
             onClose={() => navigate(plotPath(selected))}
-            onSave={onSaveQuote}
+            onSaved={() => navigate(plotPath(selected))}
           />
         </Suspense>
       )}

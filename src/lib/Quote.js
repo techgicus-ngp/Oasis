@@ -1,5 +1,6 @@
 // lib/quote.js — the arithmetic behind a quotation, and nothing else.
 
+import { getAuth } from 'firebase/auth';
 import { sessionUid, sessionUser } from './Session';
 
 /**
@@ -39,8 +40,8 @@ export const DOWN_PAYMENT_OPTIONS = ['10%', '20%', '25%'];
 export const DOWN_PAYMENT_DEFAULT = '20%';
 
 /** The signed-in user's id: passed-in user, then localStorage, else ''. */
-export const userUid = (user) => user?.uid || user?.id || sessionUid();
-
+export const userUid = (user) =>
+  user?.uid || user?.id || getAuth().currentUser?.uid || sessionUid();
 /** 1% up to ₹30L, a flat ₹30,000 above it. */
 export const autoRegistration = (total) => (
   total <= REG_CAP ? total * REG_PCT : REG_FIXED

@@ -383,6 +383,9 @@ export default function QuotationModal({
   const release = (flag) => () => setF((s) => ({ ...s, [flag]: false }));
 
   const save = async () => {
+     console.log('user prop:', user);
+    console.log('firebase auth uid:', getAuth().currentUser?.uid);
+    console.log('localStorage:', { ...localStorage });
     if (!(f.customerName || '').trim() || !(f.mobileNumber || '').trim()) {
       setErr('Customer name and mobile number are required.');
       return;
